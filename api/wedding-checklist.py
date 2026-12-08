@@ -110,6 +110,7 @@ class ChecklistUpdate(BaseModel):
 
     full_payment_done: bool = False
     full_payment_date: str = ""
+    sort_order: int | None = None
 
 
 def get_client():
@@ -249,7 +250,7 @@ async def add_checklist_item(data: ChecklistCreate):
         current_max = int(result.rows[0][0]) if result.rows else 0
 
         insert_result = client.execute(
-                """
+            """
             INSERT INTO wedding_checklist_items (
                     inquiry_id,
                     item_name,
@@ -283,36 +284,18 @@ async def add_checklist_item(data: ChecklistCreate):
                 status,
                 data.responsible.strip() or None,
                 data.deadline or None,
-
                 data.vendor_company.strip() or None,
                 data.vendor_contact.strip() or None,
-
-                (
-                    float(data.full_amount)
-                    if data.full_amount.strip()
-                    else None
-                ),
-
+                (float(data.full_amount) if data.full_amount.strip() else None),
                 1 if data.advance_payment_done else 0,
                 (
                     float(data.advance_payment_amount)
-                    if data.advance_payment_done
-                    and data.advance_payment_amount.strip()
+                    if data.advance_payment_done and data.advance_payment_amount.strip()
                     else None
                 ),
-                (
-                    data.advance_payment_date
-                    if data.advance_payment_done
-                    else None
-                ),
-
+                (data.advance_payment_date if data.advance_payment_done else None),
                 1 if data.full_payment_done else 0,
-                (
-                    data.full_payment_date
-                    if data.full_payment_done
-                    else None
-                ),
-
+                (data.full_payment_date if data.full_payment_done else None),
                 current_max + 1,
             ],
         )
@@ -355,7 +338,7 @@ async def update_checklist_item(
             }
 
         client.execute(
-    """
+            """
     UPDATE wedding_checklist_items
     SET
         item_name = ?,
@@ -375,50 +358,34 @@ async def update_checklist_item(
         advance_payment_date = ?,
 
         full_payment_done = ?,
-        full_payment_date = ?
+        full_payment_date = ?,
+        sort_order = COALESCE(?, sort_order)
 
     WHERE id = ?
-    """,
-    [
-        item_name,
-        data.subitems.strip(),
-        data.remarks.strip(),
-        data.status,
-        data.responsible.strip() or None,
-        data.deadline or None,
-
-        data.vendor_company.strip() or None,
-        data.vendor_contact.strip() or None,
-
-    (
-        float(data.full_amount)
-        if data.full_amount.strip()
-        else None
-    ),
-
-    1 if data.advance_payment_done else 0,
-        (
-            float(data.advance_payment_amount)
-            if data.advance_payment_done
-            and data.advance_payment_amount.strip()
-            else None
-        ),
-        (
-            data.advance_payment_date
-            if data.advance_payment_done
-            else None
-        ),
-
-        1 if data.full_payment_done else 0,
-        (
-            data.full_payment_date
-            if data.full_payment_done
-            else None
-        ),
-
-        id,
-    ],
-)
+        """,
+            [
+                item_name,
+                data.subitems.strip(),
+                data.remarks.strip(),
+                data.status,
+                data.responsible.strip() or None,
+                data.deadline or None,
+                data.vendor_company.strip() or None,
+                data.vendor_contact.strip() or None,
+                (float(data.full_amount) if data.full_amount.strip() else None),
+                1 if data.advance_payment_done else 0,
+                (
+                    float(data.advance_payment_amount)
+                    if data.advance_payment_done and data.advance_payment_amount.strip()
+                    else None
+                ),
+                (data.advance_payment_date if data.advance_payment_done else None),
+                1 if data.full_payment_done else 0,
+                (data.full_payment_date if data.full_payment_done else None),
+                data.sort_order,
+                id,
+            ],
+        )
 
         return {
             "success": True,

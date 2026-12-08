@@ -428,6 +428,9 @@ export default function Dashboard() {
   // Row highlighting for Master Control Sheet and Budget Planner
   const [highlightedMasterItemId, setHighlightedMasterItemId] = useState(null);
   const [highlightedBudgetItemId, setHighlightedBudgetItemId] = useState(null);
+  // Drag and drop row reordering
+  const draggedRowRef = useRef(null);
+  const [dragOverRow, setDragOverRow] = useState(null);
 
   const [expandedMobileRecordId, setExpandedMobileRecordId] = useState(null);
   const [selectedInvoiceItem, setSelectedInvoiceItem] = useState(null);
@@ -1153,6 +1156,160 @@ export default function Dashboard() {
     });
   };
 
+  // Reorder items without losing existing field values
+  const reorderRows = (items, sourceId, targetId) => {
+    const updatedItems = [...items];
+
+    const sourceIndex = updatedItems.findIndex(
+      (item) => Number(item.id) === Number(sourceId),
+    );
+
+    const targetIndex = updatedItems.findIndex(
+      (item) => Number(item.id) === Number(targetId),
+    );
+
+    if (
+      sourceIndex === -1 ||
+      targetIndex === -1 ||
+      sourceIndex === targetIndex
+    ) {
+      return items;
+    }
+
+    const [movedItem] = updatedItems.splice(sourceIndex, 1);
+
+    updatedItems.splice(targetIndex, 0, movedItem);
+
+    return updatedItems.map((item, index) => ({
+      ...item,
+      sort_order: index + 1,
+    }));
+  };
+
+  const canReorderRows = (type) => {
+    if (type === "master") {
+      return (
+        !masterChecklistSaving &&
+        !masterChecklistLoading &&
+        masterChecklistStatusFilter.length === 0 &&
+        !masterChecklistDeadlineFilter
+      );
+    }
+
+    return !budgetSaving && !budgetLoading;
+  };
+
+  const handleRowDragStart = (event, type, itemId) => {
+    event.stopPropagation();
+
+    if (!canReorderRows(type)) {
+      event.preventDefault();
+      return;
+    }
+
+    draggedRowRef.current = {
+      type,
+      id: itemId,
+      weddingId: type === "master" ? masterChecklistWeddingId : budgetWeddingId,
+    };
+
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", String(itemId));
+
+    const row = event.currentTarget.closest("tr");
+
+    if (row) {
+      event.dataTransfer.setDragImage(row, 30, 25);
+    }
+  };
+
+  const handleRowDragOver = (event, type, itemId) => {
+    const dragged = draggedRowRef.current;
+
+    if (
+      !dragged ||
+      dragged.type !== type ||
+      !canReorderRows(type) ||
+      Number(dragged.id) === Number(itemId)
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+
+    setDragOverRow((current) => {
+      if (current?.type === type && current?.id === itemId) {
+        return current;
+      }
+
+      return { type, id: itemId };
+    });
+  };
+
+  const handleRowDragEnd = () => {
+    draggedRowRef.current = null;
+    setDragOverRow(null);
+  };
+
+  const handleRowDrop = (event, type, targetId) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const dragged = draggedRowRef.current;
+
+    handleRowDragEnd();
+
+    const currentWeddingId =
+      type === "master" ? masterChecklistWeddingId : budgetWeddingId;
+
+    if (
+      !dragged ||
+      dragged.type !== type ||
+      dragged.weddingId !== currentWeddingId ||
+      !canReorderRows(type) ||
+      Number(dragged.id) === Number(targetId)
+    ) {
+      return;
+    }
+
+    if (type === "master") {
+      setMasterChecklistItems((current) =>
+        reorderRows(current, dragged.id, targetId),
+      );
+    } else {
+      setBudgetItems((current) => reorderRows(current, dragged.id, targetId));
+    }
+
+    triggerNotification(
+      "Item moved. Click Save All to save the new order.",
+      "success",
+    );
+  };
+
+  const moveRowByDirection = (type, itemId, direction) => {
+    if (!canReorderRows(type)) return;
+
+    const setItems =
+      type === "master" ? setMasterChecklistItems : setBudgetItems;
+
+    setItems((current) => {
+      const currentIndex = current.findIndex(
+        (item) => Number(item.id) === Number(itemId),
+      );
+
+      if (currentIndex === -1) return current;
+
+      const targetIndex = currentIndex + direction;
+
+      if (targetIndex < 0 || targetIndex >= current.length) {
+        return current;
+      }
+
+      return reorderRows(current, itemId, current[targetIndex].id);
+    });
+  };
+
   const fetchMasterChecklist = async (inquiryId) => {
     if (!inquiryId) {
       setMasterChecklistItems([]);
@@ -1269,6 +1426,7 @@ export default function Dashboard() {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
+              sort_order: item.sort_order ?? null,
               item_name: item.item_name,
               subitems: item.subitems || "",
               remarks: item.remarks || "",
@@ -1953,7 +2111,10 @@ export default function Dashboard() {
         const res = await fetch(`/api/wedding-budget?id=${item.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(budgetPayload(item)),
+          body: JSON.stringify({
+            ...budgetPayload(item),
+            ...(!onlyItem ? { sort_order: item.sort_order ?? null } : {}),
+          }),
         });
 
         const json = await res.json();
@@ -8547,6 +8708,20 @@ Chathu Wedding Planners
                                 (item, index) => (
                                   <tr
                                     key={item.id}
+                                    onDragOver={(e) =>
+                                      handleRowDragOver(e, "master", item.id)
+                                    }
+                                    onDrop={(e) =>
+                                      handleRowDrop(e, "master", item.id)
+                                    }
+                                    style={{
+                                      outline:
+                                        dragOverRow?.type === "master" &&
+                                        dragOverRow?.id === item.id
+                                          ? "2px dashed #c026d3"
+                                          : undefined,
+                                      outlineOffset: "-2px",
+                                    }}
                                     onClick={() =>
                                       setHighlightedMasterItemId((currentId) =>
                                         Number(currentId) === Number(item.id)
@@ -8562,7 +8737,32 @@ Chathu Wedding Planners
                                     }`}
                                   >
                                     <td className="p-4 text-center text-gray-400 font-bold">
-                                      <div className="flex items-center justify-center gap-1.5">
+                                      <div className="flex items-center justify-center gap-2">
+                                        <span
+                                          draggable={canReorderRows("master")}
+                                          onDragStart={(e) =>
+                                            handleRowDragStart(
+                                              e,
+                                              "master",
+                                              item.id,
+                                            )
+                                          }
+                                          onDragEnd={handleRowDragEnd}
+                                          onClick={(e) => e.stopPropagation()}
+                                          title={
+                                            canReorderRows("master")
+                                              ? "Drag to rearrange this item"
+                                              : "Clear filters or wait for saving to finish"
+                                          }
+                                          className={`select-none text-lg leading-none transition ${
+                                            canReorderRows("master")
+                                              ? "cursor-grab active:cursor-grabbing text-gray-400 hover:text-fuchsia-700"
+                                              : "cursor-not-allowed text-gray-200"
+                                          }`}
+                                        >
+                                          ⠿
+                                        </span>
+
                                         <span>{index + 1}</span>
 
                                         {item.status === "Confirmed" && (
@@ -9085,6 +9285,35 @@ Chathu Wedding Planners
                             key={item.id}
                             className="bg-white/90 rounded-2xl border border-white/50 shadow-md overflow-hidden"
                           >
+                            <div className="flex justify-end gap-2 px-4 pt-3">
+                              <button
+                                type="button"
+                                disabled={
+                                  index === 0 || !canReorderRows("master")
+                                }
+                                onClick={() =>
+                                  moveRowByDirection("master", item.id, -1)
+                                }
+                                className="px-3 py-1.5 rounded-lg border border-fuchsia-200 text-fuchsia-700 text-[10px] font-bold disabled:opacity-30"
+                              >
+                                ↑ Move Up
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={
+                                  index === masterChecklistItems.length - 1 ||
+                                  !canReorderRows("master")
+                                }
+                                onClick={() =>
+                                  moveRowByDirection("master", item.id, 1)
+                                }
+                                className="px-3 py-1.5 rounded-lg border border-fuchsia-200 text-fuchsia-700 text-[10px] font-bold disabled:opacity-30"
+                              >
+                                ↓ Move Down
+                              </button>
+                            </div>
+
                             {/* COLLAPSED MOBILE ITEM HEADER */}
                             <button
                               type="button"
@@ -9989,6 +10218,20 @@ Chathu Wedding Planners
                           {budgetItems.map((item, index) => (
                             <tr
                               key={item.id}
+                              onDragOver={(e) =>
+                                handleRowDragOver(e, "budget", item.id)
+                              }
+                              onDrop={(e) =>
+                                handleRowDrop(e, "budget", item.id)
+                              }
+                              style={{
+                                outline:
+                                  dragOverRow?.type === "budget" &&
+                                  dragOverRow?.id === item.id
+                                    ? "2px dashed #c026d3"
+                                    : undefined,
+                                outlineOffset: "-2px",
+                              }}
                               onClick={() =>
                                 setHighlightedBudgetItemId((currentId) =>
                                   Number(currentId) === Number(item.id)
@@ -10004,7 +10247,26 @@ Chathu Wedding Planners
                               }`}
                             >
                               <td className="p-3 font-black text-fuchsia-800">
-                                {index + 1}
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    draggable={canReorderRows("budget")}
+                                    onDragStart={(e) =>
+                                      handleRowDragStart(e, "budget", item.id)
+                                    }
+                                    onDragEnd={handleRowDragEnd}
+                                    onClick={(e) => e.stopPropagation()}
+                                    title="Drag to rearrange this item"
+                                    className={`select-none text-lg leading-none transition ${
+                                      canReorderRows("budget")
+                                        ? "cursor-grab active:cursor-grabbing text-gray-400 hover:text-fuchsia-700"
+                                        : "cursor-not-allowed text-gray-200"
+                                    }`}
+                                  >
+                                    ⠿
+                                  </span>
+
+                                  <span>{index + 1}</span>
+                                </div>
                               </td>
                               <td className="p-2">
                                 <input
@@ -10171,6 +10433,35 @@ Chathu Wedding Planners
                           key={item.id}
                           className="bg-white/90 rounded-2xl border border-white/50 shadow-md overflow-hidden"
                         >
+                          <div className="flex justify-end gap-2 px-4 pt-3">
+                            <button
+                              type="button"
+                              disabled={
+                                index === 0 || !canReorderRows("budget")
+                              }
+                              onClick={() =>
+                                moveRowByDirection("budget", item.id, -1)
+                              }
+                              className="px-3 py-1.5 rounded-lg border border-fuchsia-200 text-fuchsia-700 text-[10px] font-bold disabled:opacity-30"
+                            >
+                              ↑ Move Up
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={
+                                index === budgetItems.length - 1 ||
+                                !canReorderRows("budget")
+                              }
+                              onClick={() =>
+                                moveRowByDirection("budget", item.id, 1)
+                              }
+                              className="px-3 py-1.5 rounded-lg border border-fuchsia-200 text-fuchsia-700 text-[10px] font-bold disabled:opacity-30"
+                            >
+                              ↓ Move Down
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             onClick={() =>
