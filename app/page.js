@@ -7,6 +7,7 @@ import moment from "moment";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import PackagesManager from "./PackagesManager";
+import WeddingAgendaManager from "./WeddingAgendaManager";
 
 // Country list mapping with flags and labels
 const COUNTRIES = [
@@ -2445,7 +2446,8 @@ export default function Dashboard() {
       (page === "customers" ||
         page === "payments" ||
         page === "masterControl" ||
-        page === "budgetPlanner") &&
+        page === "budgetPlanner" ||
+        page === "weddingAgenda") &&
       activeTab !== "allRecords"
     ) {
       setActiveTab("allRecords");
@@ -4437,15 +4439,17 @@ Chathu Wedding Planners
                     ? "Master Control Sheet"
                     : activePage === "budgetPlanner"
                       ? "Wedding Budget Planner"
-                      : activePage === "customers"
-                        ? "Customer Management"
-                        : activePage === "payments"
-                          ? "Payment Management"
-                          : activePage === "vendors"
-                            ? "Vendor Management"
-                            : activePage === "calendar"
-                              ? "Wedding Calendar"
-                              : "Wedding Management"}
+                      : activePage === "weddingAgenda"
+                        ? "Wedding Agenda"
+                        : activePage === "customers"
+                          ? "Customer Management"
+                          : activePage === "payments"
+                            ? "Payment Management"
+                            : activePage === "vendors"
+                              ? "Vendor Management"
+                              : activePage === "calendar"
+                                ? "Wedding Calendar"
+                                : "Wedding Management"}
               </p>
 
               <div className="shrink-0 text-right">
@@ -4606,6 +4610,11 @@ Chathu Wedding Planners
                     label: "Wedding Budget Planner",
                     icon: "💰",
                   },
+                  {
+                    key: "weddingAgenda",
+                    label: "Wedding Agenda",
+                    icon: "📅",
+                  },
                   { key: "vendors", label: "Vendors", icon: "🤝" },
                   { key: "payments", label: "Payments", icon: "💳" },
                   { key: "packages", label: "Our Packages", icon: "📦" },
@@ -4668,6 +4677,17 @@ Chathu Wedding Planners
                 }`}
               >
                 💰 Wedding Budget Planner
+              </button>
+
+              <button
+                onClick={() => navigateToPage("weddingAgenda")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${
+                  activePage === "weddingAgenda"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "hover:bg-white/60 text-gray-700"
+                }`}
+              >
+                📅 Wedding Agenda
               </button>
 
               <button
@@ -7831,6 +7851,14 @@ Chathu Wedding Planners
             )}
 
             {activePage === "packages" && <PackagesManager />}
+
+            {/* WEDDING AGENDA MANAGER */}
+            {activePage === "weddingAgenda" && (
+              <WeddingAgendaManager
+                weddings={masterControlWeddings}
+                notify={triggerNotification}
+              />
+            )}
 
             {/* WEDDING MASTER CONTROL SHEET */}
             {activePage === "masterControl" && (
