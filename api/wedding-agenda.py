@@ -9,7 +9,6 @@ from typing import List
 
 from api.auth_utils import require_auth
 
-
 app = FastAPI(dependencies=[Depends(require_auth)])
 
 
@@ -33,9 +32,7 @@ class AgendaSave(BaseModel):
 
 
 def validate_time(value):
-    return bool(
-        re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value)
-    )
+    return bool(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value))
 
 
 def validate_wedding(client, inquiry_id, wedding_day):
@@ -64,6 +61,26 @@ def validate_wedding(client, inquiry_id, wedding_day):
 
     if wedding_day == 2 and not wedding_date_2:
         raise HTTPException(400, "Second wedding date is missing")
+
+
+@app.get("/api/wedding-agenda/suggestions")
+async def get_activity_suggestions():
+    client = client_open()
+
+    try:
+        result = client.execute("""
+            SELECT activity_name
+            FROM wedding_agenda_activity_library
+            ORDER BY activity_name COLLATE NOCASE
+            """)
+
+        return {
+            "success": True,
+            "suggestions": [row[0] for row in result.rows],
+        }
+
+    finally:
+        client.close()
 
 
 @app.get("/api/wedding-agenda")
@@ -122,11 +139,13 @@ async def save_wedding_agenda(data: AgendaSave):
         if item.end_time and not validate_time(item.end_time):
             raise HTTPException(400, "Invalid end time")
 
-        activities.append({
-            "activity": activity,
-            "start_time": item.start_time,
-            "end_time": item.end_time,
-        })
+        activities.append(
+            {
+                "activity": activity,
+                "start_time": item.start_time,
+                "end_time": item.end_time,
+            }
+        )
 
     client = client_open()
 
@@ -157,9 +176,36 @@ async def save_wedding_agenda(data: AgendaSave):
             ],
         )
 
+        # Remember activity names for future wedding agendas.
+        try:
+            for item in activities:
+                client.execute(
+                    """
+                    INSERT OR IGNORE INTO
+                    wedding_agenda_activity_library (
+                        activity_name
+                    )
+                    VALUES (?)
+                    """,
+                    [item["activity"]],
+                )
+
+            suggestion_result = client.execute("""
+                SELECT activity_name
+                FROM wedding_agenda_activity_library
+                ORDER BY activity_name COLLATE NOCASE
+                """)
+
+            suggestions = [row[0] for row in suggestion_result.rows]
+
+        except Exception as error:
+            print("Activity library update failed:", error)
+            suggestions = None
+
         return {
             "success": True,
             "message": "Wedding agenda saved successfully",
+            "suggestions": suggestions,
         }
 
     finally:

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useId } from "react";
 import jsPDF from "jspdf";
 import moment from "moment";
 
@@ -12,10 +12,186 @@ const emptyActivity = () => ({
   end_time: "",
 });
 
-export default function WeddingAgendaManager({
-  weddings,
-  notify,
+function ActivityAutocomplete({
+  value,
+  onChange,
+  suggestions,
+  disabled,
+  inputClass,
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+
+  const listRef = useRef(null);
+  const listId = useId();
+
+  const searchValue = value.trim().toLowerCase();
+
+  const filteredSuggestions = searchValue
+    ? suggestions
+        .filter((name) => name.toLowerCase().startsWith(searchValue))
+        .slice(0, 10)
+    : [];
+
+  const showSuggestions = isOpen && !disabled && filteredSuggestions.length > 0;
+
+  const selectSuggestion = (name) => {
+    onChange(name);
+    setIsOpen(false);
+    setHighlightedIndex(-1);
+  };
+
+  // Keep the highlighted suggestion visible when using arrow keys.
+  useEffect(() => {
+    if (!showSuggestions || highlightedIndex < 0) {
+      return;
+    }
+
+    const selectedItem = listRef.current?.children[highlightedIndex];
+
+    selectedItem?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [highlightedIndex, showSuggestions]);
+
+  const handleKeyDown = (event) => {
+    if (event.key === "Escape") {
+      setIsOpen(false);
+      setHighlightedIndex(-1);
+      return;
+    }
+
+    if (!filteredSuggestions.length) {
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setIsOpen(true);
+
+      setHighlightedIndex((current) =>
+        current >= filteredSuggestions.length - 1 ? 0 : current + 1,
+      );
+
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setIsOpen(true);
+
+      setHighlightedIndex((current) =>
+        current <= 0 ? filteredSuggestions.length - 1 : current - 1,
+      );
+
+      return;
+    }
+
+    if (
+      event.key === "Enter" &&
+      showSuggestions &&
+      highlightedIndex >= 0 &&
+      filteredSuggestions[highlightedIndex]
+    ) {
+      event.preventDefault();
+
+      selectSuggestion(filteredSuggestions[highlightedIndex]);
+    }
+  };
+
+  return (
+    <div className="relative w-full min-w-0">
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Activity"
+        aria-autocomplete="list"
+        aria-expanded={showSuggestions}
+        aria-controls={showSuggestions ? listId : undefined}
+        aria-activedescendant={
+          showSuggestions && highlightedIndex >= 0
+            ? `${listId}-${highlightedIndex}`
+            : undefined
+        }
+        autoComplete="off"
+        disabled={disabled}
+        maxLength={300}
+        value={value}
+        placeholder="e.g. Poruwa ceremony"
+        onChange={(event) => {
+          onChange(event.target.value);
+          setIsOpen(true);
+          setHighlightedIndex(-1);
+        }}
+        onFocus={() => {
+          setIsOpen(true);
+          setHighlightedIndex(-1);
+        }}
+        onBlur={() => {
+          setIsOpen(false);
+          setHighlightedIndex(-1);
+        }}
+        onKeyDown={handleKeyDown}
+        className={inputClass}
+      />
+
+      {showSuggestions && (
+        <div
+          className="absolute left-0 right-0 top-full mt-1 z-50
+                     bg-white border border-fuchsia-100
+                     rounded-xl shadow-xl overflow-hidden"
+        >
+          <div
+            className="px-3 py-2 text-[10px] font-black
+                          uppercase tracking-wider text-gray-400
+                          bg-gray-50 border-b border-gray-100"
+          >
+            Suggested Activities
+          </div>
+
+          <div
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            className="max-h-52 overflow-y-auto p-1"
+          >
+            {filteredSuggestions.map((name, index) => (
+              <div
+                key={name}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={highlightedIndex === index}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={() => selectSuggestion(name)}
+                className={`px-3 py-2.5 rounded-lg text-sm
+                            cursor-pointer transition-colors
+                            break-words ${
+                              highlightedIndex === index
+                                ? "bg-fuchsia-100 text-fuchsia-950 font-bold"
+                                : "text-gray-700 hover:bg-fuchsia-50"
+                            }`}
+              >
+                {name}
+              </div>
+            ))}
+          </div>
+
+          <div
+            className="px-3 py-2 text-[10px] text-gray-400
+                          border-t border-gray-100"
+          >
+            ↑ ↓ Navigate · Enter to select · Esc to close
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function WeddingAgendaManager({ weddings, notify }) {
   const [weddingId, setWeddingId] = useState("");
   const [weddingDay, setWeddingDay] = useState(1);
   const [search, setSearch] = useState("");
@@ -28,6 +204,7 @@ export default function WeddingAgendaManager({
   const [dirty, setDirty] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [activitySuggestions, setActivitySuggestions] = useState([]);
 
   const dropdownRef = useRef(null);
 
@@ -47,27 +224,54 @@ export default function WeddingAgendaManager({
       : selectedWedding?.wedding_date;
 
   const weddingHotel =
-    weddingDay === 2
-      ? selectedWedding?.hotel_2
-      : selectedWedding?.hotel;
+    weddingDay === 2 ? selectedWedding?.hotel_2 : selectedWedding?.hotel;
 
   const busy = loading || saving || downloading;
+
+  // Load the shared activity name library.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadActivitySuggestions = async () => {
+      try {
+        const res = await fetch(`${API_URL}/suggestions`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+
+        const json = await res.json();
+
+        if (
+          res.ok &&
+          json.success &&
+          Array.isArray(json.suggestions) &&
+          !controller.signal.aborted
+        ) {
+          setActivitySuggestions(json.suggestions);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error("Unable to load activity suggestions:", error);
+        }
+      }
+    };
+
+    loadActivitySuggestions();
+
+    return () => controller.abort();
+  }, []);
 
   // Close the wedding dropdown when clicking outside.
   useEffect(() => {
     const handleOutside = (event) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target)
-      ) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setDropdownOpen(false);
       }
     };
 
     document.addEventListener("mousedown", handleOutside);
 
-    return () =>
-      document.removeEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
   }, []);
 
   // Warn before refreshing or closing with unsaved changes.
@@ -81,8 +285,7 @@ export default function WeddingAgendaManager({
 
     window.addEventListener("beforeunload", handler);
 
-    return () =>
-      window.removeEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
   // Load the selected wedding's saved agenda.
@@ -108,11 +311,7 @@ export default function WeddingAgendaManager({
 
         const json = await res.json();
 
-        if (
-          !res.ok ||
-          !json.success ||
-          !Array.isArray(json.activities)
-        ) {
+        if (!res.ok || !json.success || !Array.isArray(json.activities)) {
           throw new Error("Unable to load agenda");
         }
 
@@ -139,9 +338,7 @@ export default function WeddingAgendaManager({
 
   const confirmDiscard = () =>
     !dirty ||
-    window.confirm(
-      "You have unsaved changes. Discard these changes?",
-    );
+    window.confirm("You have unsaved changes. Discard these changes?");
 
   const selectWedding = (wedding) => {
     if (busy) return;
@@ -173,10 +370,7 @@ export default function WeddingAgendaManager({
   };
 
   const addActivity = () => {
-    setActivities((current) => [
-      ...current,
-      emptyActivity(),
-    ]);
+    setActivities((current) => [...current, emptyActivity()]);
     setDirty(true);
   };
 
@@ -194,9 +388,7 @@ export default function WeddingAgendaManager({
       return;
     }
 
-    setActivities((current) =>
-      current.filter((_, i) => i !== index),
-    );
+    setActivities((current) => current.filter((_, i) => i !== index));
     setDirty(true);
   };
 
@@ -273,12 +465,18 @@ export default function WeddingAgendaManager({
         throw new Error("Unable to save agenda");
       }
 
+      // Refresh the activity library after saving.
+      if (Array.isArray(json.suggestions)) {
+        setActivitySuggestions(json.suggestions);
+      } else {
+        console.warn(
+          "Agenda saved, but the activity library was not refreshed.",
+        );
+      }
+
       setDirty(false);
 
-      notify(
-        "Wedding agenda saved successfully!",
-        "success",
-      );
+      notify("Wedding agenda saved successfully!", "success");
     } catch (error) {
       console.error(error);
       notify("Unable to save wedding agenda.", "delete");
@@ -323,12 +521,7 @@ export default function WeddingAgendaManager({
   };
 
   const downloadAgendaPDF = async () => {
-    if (
-      !selectedWedding ||
-      !loaded ||
-      !activities.length ||
-      busy
-    ) {
+    if (!selectedWedding || !loaded || !activities.length || busy) {
       return;
     }
 
@@ -367,14 +560,7 @@ export default function WeddingAgendaManager({
         pdf.rect(0, 0, pageWidth, 2.5, "F");
 
         // Official company logo.
-        pdf.addImage(
-          logo,
-          "PNG",
-          9,
-          5,
-          57,
-          57,
-        );
+        pdf.addImage(logo, "PNG", 9, 5, 57, 57);
 
         // Wedding agenda title.
         pdf.setTextColor(dark);
@@ -405,9 +591,7 @@ export default function WeddingAgendaManager({
         pdf.setFontSize(11);
 
         const dateText = weddingDate
-          ? moment(weddingDate).format(
-              "dddd, DD MMMM YYYY",
-            )
+          ? moment(weddingDate).format("dddd, DD MMMM YYYY")
           : "Date not set";
 
         detailY += 8;
@@ -471,7 +655,7 @@ export default function WeddingAgendaManager({
         pdf.text(
           "Chathu Wedding Planners",
           pageWidth / 2,
-          pageHeight / 2 + 12,
+          pageHeight / 2 + 22,
           {
             align: "center",
             angle: 40,
@@ -491,20 +675,11 @@ export default function WeddingAgendaManager({
         pdf.setFontSize(9);
         pdf.setTextColor(gold);
 
-        pdf.text(
-          "CHATHU WEDDING PLANNERS",
-          margin,
-          286,
-        );
+        pdf.text("CHATHU WEDDING PLANNERS", margin, 286);
 
-        pdf.text(
-          "chathuweddingplanners.com",
-          right,
-          286,
-          {
-            align: "right",
-          },
-        );
+        pdf.text("chathuweddingplanners.com", right, 286, {
+          align: "right",
+        });
       };
 
       drawHeader();
@@ -513,15 +688,9 @@ export default function WeddingAgendaManager({
         pdf.setFont("helvetica", "normal");
         pdf.setFontSize(11);
 
-        const activityLines = pdf.splitTextToSize(
-          item.activity,
-          113,
-        );
+        const activityLines = pdf.splitTextToSize(item.activity, 113);
 
-        const rowHeight = Math.max(
-          13.4,
-          activityLines.length * 5 + 6,
-        );
+        const rowHeight = Math.max(13.4, activityLines.length * 5 + 6);
 
         // Create another page if activities exceed A4 height.
         if (y + rowHeight > 272) {
@@ -534,27 +703,14 @@ export default function WeddingAgendaManager({
         }
 
         // Alternating row background.
-        pdf.setFillColor(
-          index % 2 === 0 ? light : "#FFFFFF",
-        );
+        pdf.setFillColor(index % 2 === 0 ? light : "#FFFFFF");
 
-        pdf.rect(
-          margin,
-          y,
-          tableWidth,
-          rowHeight,
-          "F",
-        );
+        pdf.rect(margin, y, tableWidth, rowHeight, "F");
 
         pdf.setDrawColor(border);
         pdf.setLineWidth(0.15);
 
-        pdf.line(
-          margin,
-          y + rowHeight,
-          right,
-          y + rowHeight,
-        );
+        pdf.line(margin, y + rowHeight, right, y + rowHeight);
 
         // Activity name.
         pdf.setTextColor(dark);
@@ -562,16 +718,9 @@ export default function WeddingAgendaManager({
         pdf.setFontSize(11);
 
         const activityY =
-          y +
-          rowHeight / 2 -
-          ((activityLines.length - 1) * 5) / 2 +
-          1.3;
+          y + rowHeight / 2 - ((activityLines.length - 1) * 5) / 2 + 1.3;
 
-        pdf.text(
-          activityLines,
-          margin + 4.5,
-          activityY,
-        );
+        pdf.text(activityLines, margin + 4.5, activityY);
 
         // Activity time.
         pdf.setFont("helvetica", "bold");
@@ -592,27 +741,17 @@ export default function WeddingAgendaManager({
       drawWatermark();
       drawFooter();
 
-      const safeName = String(
-        selectedWedding.couple_name || "Wedding",
-      )
+      const safeName = String(selectedWedding.couple_name || "Wedding")
         .replace(/[<>:"/\\|?*]/g, "")
         .replace(/\s+/g, "_");
 
-      pdf.save(
-        `${safeName}_Day_${weddingDay}_Wedding_Agenda.pdf`,
-      );
+      pdf.save(`${safeName}_Day_${weddingDay}_Wedding_Agenda.pdf`);
 
-      notify(
-        "Wedding agenda PDF downloaded successfully!",
-        "success",
-      );
+      notify("Wedding agenda PDF downloaded successfully!", "success");
     } catch (error) {
       console.error("Agenda PDF error:", error);
 
-      notify(
-        "Unable to download wedding agenda PDF.",
-        "delete",
-      );
+      notify("Unable to download wedding agenda PDF.", "delete");
     } finally {
       setDownloading(false);
     }
@@ -715,9 +854,7 @@ export default function WeddingAgendaManager({
       {/* SELECTED WEDDING DETAILS */}
       {selectedWedding && (
         <div className="bg-gradient-to-r from-fuchsia-950 to-fuchsia-800 text-white rounded-3xl p-5">
-          <h3 className="text-xl font-black">
-            {selectedWedding.couple_name}
-          </h3>
+          <h3 className="text-xl font-black">{selectedWedding.couple_name}</h3>
 
           <p className="text-sm mt-2 opacity-90">
             📅 {weddingDate || "Date not set"}
@@ -728,7 +865,8 @@ export default function WeddingAgendaManager({
           </p>
 
           <p className="text-xs mt-3 opacity-80">
-            Wedding Agenda · Day {weddingDay}
+            Wedding Agenda
+            {selectedWedding?.wedding_date_2 ? ` · Day ${weddingDay}` : ""}
           </p>
         </div>
       )}
@@ -742,7 +880,6 @@ export default function WeddingAgendaManager({
       {selectedWedding && !loading && !loaded && (
         <div className="bg-rose-50 rounded-2xl p-5 text-rose-700">
           Unable to load the wedding agenda.
-
           <button
             type="button"
             onClick={() => setReloadKey((value) => value + 1)}
@@ -767,21 +904,12 @@ export default function WeddingAgendaManager({
                 {dirty ? " · Unsaved changes" : ""}
               </p>
             </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={addActivity}
-              className="bg-fuchsia-900 text-white px-4 py-3 rounded-xl font-bold text-sm disabled:opacity-50"
-            >
-              + Add Activity
-            </button>
           </div>
 
           {!activities.length && (
             <div className="text-center p-10 border-2 border-dashed border-gray-200 rounded-2xl text-gray-500 text-sm">
-              No activities added yet.
-              Click Add Activity to create the wedding agenda.
+              No activities added yet. Click Add Activity to create the wedding
+              agenda.
             </div>
           )}
 
@@ -794,24 +922,17 @@ export default function WeddingAgendaManager({
                 {index + 1}.
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <label className="text-xs font-bold text-gray-500">
                   Activity
                 </label>
 
-                <input
-                  disabled={busy}
-                  maxLength={300}
+                <ActivityAutocomplete
                   value={item.activity}
-                  placeholder="e.g. Poruwa ceremony"
-                  onChange={(e) =>
-                    updateActivity(
-                      index,
-                      "activity",
-                      e.target.value,
-                    )
-                  }
-                  className={inputClass}
+                  onChange={(value) => updateActivity(index, "activity", value)}
+                  suggestions={activitySuggestions}
+                  disabled={busy}
+                  inputClass={inputClass}
                 />
               </div>
 
@@ -825,11 +946,7 @@ export default function WeddingAgendaManager({
                   disabled={busy}
                   value={item.start_time}
                   onChange={(e) =>
-                    updateActivity(
-                      index,
-                      "start_time",
-                      e.target.value,
-                    )
+                    updateActivity(index, "start_time", e.target.value)
                   }
                   className={inputClass}
                 />
@@ -845,11 +962,7 @@ export default function WeddingAgendaManager({
                   disabled={busy}
                   value={item.end_time}
                   onChange={(e) =>
-                    updateActivity(
-                      index,
-                      "end_time",
-                      e.target.value,
-                    )
+                    updateActivity(index, "end_time", e.target.value)
                   }
                   className={inputClass}
                 />
@@ -869,9 +982,7 @@ export default function WeddingAgendaManager({
                 <button
                   type="button"
                   title="Move down"
-                  disabled={
-                    busy || index === activities.length - 1
-                  }
+                  disabled={busy || index === activities.length - 1}
                   onClick={() => moveActivity(index, 1)}
                   className="bg-white border rounded-lg px-3 py-2 disabled:opacity-30"
                 >
@@ -891,6 +1002,17 @@ export default function WeddingAgendaManager({
             </div>
           ))}
 
+          <div className="flex justify-start pt-2">
+            <button
+              type="button"
+              disabled={busy || activities.length >= 200}
+              onClick={addActivity}
+              className="bg-fuchsia-900 text-white px-4 py-3 rounded-xl font-bold text-sm disabled:opacity-50"
+            >
+              + Add Activity
+            </button>
+          </div>
+
           <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-gray-100">
             <button
               type="button"
@@ -907,9 +1029,7 @@ export default function WeddingAgendaManager({
               onClick={downloadAgendaPDF}
               className="px-5 py-3 rounded-xl bg-fuchsia-950 text-white font-bold text-sm disabled:opacity-40"
             >
-              {downloading
-                ? "Generating PDF..."
-                : "📄 Download PDF"}
+              {downloading ? "Generating PDF..." : "📄 Download PDF"}
             </button>
           </div>
         </div>
