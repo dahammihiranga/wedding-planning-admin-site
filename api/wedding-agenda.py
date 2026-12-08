@@ -63,8 +63,7 @@ def validate_wedding(client, inquiry_id, wedding_day):
         raise HTTPException(400, "Second wedding date is missing")
 
 
-@app.get("/api/wedding-agenda/suggestions")
-async def get_activity_suggestions():
+def get_activity_suggestions():
     client = client_open()
 
     try:
@@ -85,9 +84,16 @@ async def get_activity_suggestions():
 
 @app.get("/api/wedding-agenda")
 async def get_wedding_agenda(
-    inquiry_id: int,
+    inquiry_id: int = Query(None),
     wedding_day: int = Query(1, ge=1, le=2),
+    action: str = Query("agenda"),
 ):
+    if action == "suggestions":
+        return get_activity_suggestions()
+
+    if inquiry_id is None:
+        raise HTTPException(400, "Inquiry ID is required")
+
     client = client_open()
 
     try:

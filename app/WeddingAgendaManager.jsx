@@ -234,7 +234,7 @@ export default function WeddingAgendaManager({ weddings, notify }) {
 
     const loadActivitySuggestions = async () => {
       try {
-        const res = await fetch(`${API_URL}/suggestions`, {
+        const res = await fetch(`${API_URL}?action=suggestions`, {
           cache: "no-store",
           signal: controller.signal,
         });
