@@ -2469,9 +2469,11 @@ export default function Dashboard() {
     setActiveTab("allRecords");
     setSearchTerm("");
     clearSearchAndFilters();
+    setCurrentPage(1);
 
     setActivePage("dashboard");
     setIsMobileSidebarOpen(false);
+    setIsWeddingAlertModalOpen(false);
 
     window.scrollTo({
       top: 0,
@@ -3592,30 +3594,44 @@ Chathu Wedding Planners
     setCurrentPage(1);
   }, [searchTerm, filters, activeTab, activePage, selectedCustomerRecord]);
 
-  const upcomingWeddings = data.filter((item) => {
-    if (item.status !== "Confirmed" || !item.wedding_date) {
-      return false;
-    }
+  // Calculate wedding countdown using Sri Lanka calendar dates.
+  const getWeddingDaysLeft = (date) => {
+    if (!date) return NaN;
 
-    const weddingDate = moment(item.wedding_date);
-    const today = moment();
+    const todaySL = moment.utc().utcOffset(330).format("YYYY-MM-DD");
 
-    const daysLeft = weddingDate.diff(today, "days");
+    const today = moment.utc(todaySL, "YYYY-MM-DD", true);
 
-    return daysLeft >= 0 && daysLeft <= 14;
-  });
+    const weddingDate = moment.utc(
+      String(date).slice(0, 10),
+      "YYYY-MM-DD",
+      true,
+    );
 
-  const urgentUpcomingWeddings = data.filter((item) => {
-    if (item.status !== "Confirmed" || !item.wedding_date) {
-      return false;
-    }
+    if (!weddingDate.isValid()) return NaN;
 
-    const weddingDate = moment(item.wedding_date, "YYYY-MM-DD").startOf("day");
-    const today = moment().startOf("day");
+    return weddingDate.diff(today, "days");
+  };
 
-    const daysLeft = weddingDate.diff(today, "days");
+  // Upcoming confirmed weddings within 14 days.
+  const upcomingWeddings = calendarRecords
+    .filter((item) => {
+      if (item.status !== "Confirmed" || !item.wedding_date) {
+        return false;
+      }
 
-    return daysLeft >= 0 && daysLeft <= 7;
+      const daysLeft = getWeddingDaysLeft(item.wedding_date);
+
+      return daysLeft >= 0 && daysLeft <= 14;
+    })
+    .sort(
+      (a, b) =>
+        getWeddingDaysLeft(a.wedding_date) - getWeddingDaysLeft(b.wedding_date),
+    );
+
+  // Upcoming confirmed weddings within 7 days.
+  const urgentUpcomingWeddings = upcomingWeddings.filter((item) => {
+    return getWeddingDaysLeft(item.wedding_date) <= 7;
   });
 
   const calendarEvents = calendarRecords.flatMap((item) => {
@@ -5096,10 +5112,7 @@ Chathu Wedding Planners
 
                     <div className="divide-y divide-rose-100">
                       {upcomingWeddings.map((item) => {
-                        const daysLeft = moment(item.wedding_date).diff(
-                          moment(),
-                          "days",
-                        );
+                        const daysLeft = getWeddingDaysLeft(item.wedding_date);
 
                         return (
                           <div
@@ -5108,9 +5121,16 @@ Chathu Wedding Planners
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div>
-                                <h4 className="font-black text-gray-900 text-sm md:text-base">
+                                <button
+                                  type="button"
+                                  onClick={() => openCustomerInDashboard(item)}
+                                  className="font-black text-gray-900 text-sm md:text-base
+             text-left cursor-pointer hover:text-fuchsia-700
+             hover:underline underline-offset-4 transition-colors"
+                                  title="Click to view wedding record"
+                                >
                                   {item.couple_name}
-                                </h4>
+                                </button>
 
                                 <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-gray-600">
                                   <span>
@@ -5137,7 +5157,9 @@ Chathu Wedding Planners
                               >
                                 {daysLeft === 0
                                   ? "TODAY"
-                                  : `${daysLeft} DAYS LEFT`}
+                                  : daysLeft === 1
+                                    ? "1 DAY LEFT"
+                                    : `${daysLeft} DAYS LEFT`}
                               </div>
                             </div>
                           </div>
@@ -11735,9 +11757,7 @@ Chathu Wedding Planners
 
             <div className="relative z-10 max-h-[60vh] overflow-y-auto divide-y divide-rose-100">
               {upcomingWeddings.map((item) => {
-                const daysLeft = moment(item.wedding_date, "YYYY-MM-DD")
-                  .startOf("day")
-                  .diff(moment().startOf("day"), "days");
+                const daysLeft = getWeddingDaysLeft(item.wedding_date);
 
                 return (
                   <div
@@ -11746,9 +11766,16 @@ Chathu Wedding Planners
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h4 className="font-black text-gray-900 text-sm">
+                        <button
+                          type="button"
+                          onClick={() => openCustomerInDashboard(item)}
+                          className="font-black text-gray-900 text-sm text-left
+             cursor-pointer hover:text-fuchsia-700
+             hover:underline underline-offset-4 transition-colors"
+                          title="Click to view wedding record"
+                        >
                           {item.couple_name}
-                        </h4>
+                        </button>
 
                         <div className="mt-1 space-y-1 text-xs text-gray-600 font-semibold">
                           <div>
@@ -11770,7 +11797,11 @@ Chathu Wedding Planners
                             : "bg-rose-100 text-rose-700"
                         }`}
                       >
-                        {daysLeft === 0 ? "TODAY" : `${daysLeft} DAYS LEFT`}
+                        {daysLeft === 0
+                          ? "TODAY"
+                          : daysLeft === 1
+                            ? "1 DAY LEFT"
+                            : `${daysLeft} DAYS LEFT`}
                       </span>
                     </div>
                   </div>
