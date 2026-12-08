@@ -688,15 +688,52 @@ export default function Dashboard() {
     };
   }, []);
 
-  // Automatically log out when the server session expires.
+  // Rolling session timeout based on actual user activity.
   useEffect(() => {
     if (!mounted || !isLoggedIn) return;
 
+    const SESSION_CHECK_INTERVAL = 15000;
+    const SESSION_RENEW_INTERVAL = 15000;
+
     let cancelled = false;
     let checking = false;
+    let renewing = false;
+    let sessionExpired = false;
 
+    let lastRenewalTime = 0;
+    let pendingActivity = false;
+    let renewalTimer = null;
+
+    // Handle expired or invalid sessions.
+    const expireSession = () => {
+      if (cancelled || sessionExpired) return;
+
+      sessionExpired = true;
+
+      setIsLoggedIn(false);
+      setLoginData({ username: "", password: "" });
+
+      setLoginError("Your session has expired. Please log in again.");
+
+      // Clear sensitive dashboard data.
+      setData([]);
+      setCalendarRecords([]);
+      setPaymentTransactions([]);
+      setHotels([]);
+      setVendors([]);
+      setVendorCommissions([]);
+      setMasterChecklistItems([]);
+      setBudgetItems([]);
+
+      setActivePage("dashboard");
+      setIsMobileSidebarOpen(false);
+    };
+
+    // Verify the session without extending its expiration.
     const checkActiveSession = async () => {
-      if (cancelled || checking) return;
+      if (cancelled || checking || renewing || sessionExpired) {
+        return;
+      }
 
       checking = true;
 
@@ -710,53 +747,152 @@ export default function Dashboard() {
         if (cancelled) return;
 
         if (response.status === 401) {
-          setIsLoggedIn(false);
-          setLoginData({ username: "", password: "" });
-          setLoginError("Your session has expired. Please log in again.");
-
-          // Clear sensitive data already loaded into the Dashboard.
-          setData([]);
-          setCalendarRecords([]);
-          setPaymentTransactions([]);
-          setHotels([]);
-          setVendors([]);
-          setVendorCommissions([]);
-          setMasterChecklistItems([]);
-          setBudgetItems([]);
-
-          setActivePage("dashboard");
-          setIsMobileSidebarOpen(false);
+          expireSession();
         }
       } catch (error) {
-        // Do not log out for temporary internet or server failures.
+        // Temporary connection failures should not log out users.
         console.error("Session verification failed:", error);
       } finally {
         checking = false;
       }
     };
 
-    // Check immediately after login, then every 15 seconds.
+    // Extend the server session only after real user activity.
+    const renewSession = async () => {
+      if (cancelled || sessionExpired || renewing || !pendingActivity) {
+        return;
+      }
+
+      renewing = true;
+      pendingActivity = false;
+      lastRenewalTime = Date.now();
+
+      try {
+        const response = await fetch("/api/auth", {
+          method: "PATCH",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+
+        if (cancelled) return;
+
+        if (response.status === 401) {
+          expireSession();
+          return;
+        }
+
+        if (!response.ok) {
+          pendingActivity = true;
+
+          console.error("Session renewal failed:", response.status);
+        }
+      } catch (error) {
+        pendingActivity = true;
+        console.error("Session renewal failed:", error);
+      } finally {
+        renewing = false;
+
+        if (!cancelled && !sessionExpired && pendingActivity) {
+          scheduleRenewal();
+        }
+      }
+    };
+
+    // Limit renewal requests to avoid unnecessary API calls.
+    const scheduleRenewal = () => {
+      if (cancelled || sessionExpired || renewing || renewalTimer !== null) {
+        return;
+      }
+
+      const elapsed = Date.now() - lastRenewalTime;
+
+      const delay = Math.max(0, SESSION_RENEW_INTERVAL - elapsed);
+
+      renewalTimer = window.setTimeout(() => {
+        renewalTimer = null;
+        renewSession();
+      }, delay);
+    };
+
+    // Detect genuine user interactions.
+    const handleUserActivity = (event) => {
+      if (
+        cancelled ||
+        sessionExpired ||
+        document.visibilityState !== "visible" ||
+        !event.isTrusted
+      ) {
+        return;
+      }
+
+      pendingActivity = true;
+      scheduleRenewal();
+    };
+
+    const activityEvents = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "input",
+      "wheel",
+      "touchstart",
+      "touchmove",
+    ];
+
+    activityEvents.forEach((eventName) => {
+      window.addEventListener(eventName, handleUserActivity, {
+        passive: true,
+        capture: true,
+      });
+    });
+
+    // Check immediately after login.
     checkActiveSession();
 
-    const interval = window.setInterval(checkActiveSession, 15000);
+    // Background checks verify the session but do not renew it.
+    const interval = window.setInterval(
+      checkActiveSession,
+      SESSION_CHECK_INTERVAL,
+    );
 
-    // Also check when the user returns to the application.
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
         checkActiveSession();
       }
     };
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", checkActiveSession);
-    window.addEventListener("online", checkActiveSession);
+    const handleOnline = () => {
+      checkActiveSession();
 
+      if (pendingActivity) {
+        scheduleRenewal();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    window.addEventListener("focus", checkActiveSession);
+    window.addEventListener("online", handleOnline);
+
+    // Remove timers and listeners on logout or unmount.
     return () => {
       cancelled = true;
+
       window.clearInterval(interval);
+
+      if (renewalTimer !== null) {
+        window.clearTimeout(renewalTimer);
+      }
+
+      activityEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, handleUserActivity, true);
+      });
+
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+
       window.removeEventListener("focus", checkActiveSession);
-      window.removeEventListener("online", checkActiveSession);
+
+      window.removeEventListener("online", handleOnline);
     };
   }, [mounted, isLoggedIn]);
 

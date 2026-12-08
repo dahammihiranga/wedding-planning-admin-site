@@ -47,6 +47,54 @@ def session(request: Request):
     require_auth(request)
     return {'authenticated': True}
 
+
+@app.patch('/api/auth')
+def renew_session(request: Request, response: Response):
+    check_origin(request)
+    require_auth(request)
+
+    token = request.cookies.get(COOKIE_NAME, '')
+    now = int(time.time())
+    new_expiry = now + SESSION_SECONDS
+
+    client = db()
+
+    try:
+        result = client.execute(
+            '''
+            UPDATE admin_sessions
+            SET expires_at = ?
+            WHERE token_hash = ?
+            AND expires_at > ?
+            ''',
+            [new_expiry, token_digest(token), now]
+        )
+
+        if result.rows_affected == 0:
+            raise HTTPException(
+                status_code=401,
+                detail='Session expired or invalid'
+            )
+
+        response.set_cookie(
+            COOKIE_NAME,
+            token,
+            httponly=True,
+            secure=True,
+            samesite='lax',
+            max_age=SESSION_SECONDS,
+            path='/'
+        )
+
+        return {
+            'success': True,
+            'expires_at': new_expiry
+        }
+
+    finally:
+        client.close()
+
+
 @app.delete('/api/auth')
 def logout(request: Request, response: Response):
     check_origin(request)
