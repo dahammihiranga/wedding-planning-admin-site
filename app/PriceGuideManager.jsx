@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import PriceGuideAccessManager from "./PriceGuideAccessManager";
 const API = "/api/price-guide";
 const blank = {
   name: "",
@@ -143,6 +144,9 @@ export default function PriceGuideManager() {
           Add Package
         </button>
       </div>
+
+      <PriceGuideAccessManager />
+
       {message && (
         <p role="status" className="rounded-xl bg-white p-3">
           {message}
