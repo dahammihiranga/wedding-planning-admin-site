@@ -29,7 +29,7 @@ async function request(url, options = {}) {
     );
   return data;
 }
-export default function PriceGuideManager() {
+export default function PriceGuideManager({ startAppLoading, stopAppLoading }) {
   const [items, setItems] = useState([]),
     [draft, setDraft] = useState(null),
     [busy, setBusy] = useState(true),
@@ -71,13 +71,18 @@ export default function PriceGuideManager() {
     setDirty(true);
   };
   const save = async () => {
+    if (busy || !draft || !draft.name.trim()) return;
+
     setBusy(true);
     setMessage("");
+    startAppLoading();
+
     try {
       const payload = {
         ...draft,
         features: draft.features.map((x) => x.trim()).filter(Boolean),
       };
+
       const result = await request(
         draft.id ? `${API}?id=${encodeURIComponent(draft.id)}` : API,
         {
@@ -86,9 +91,12 @@ export default function PriceGuideManager() {
           body: JSON.stringify(payload),
         },
       );
+
       setDirty(false);
       setDraft({ ...payload, id: result.id });
+
       const d = await request(API);
+
       setItems(d.packages);
       setDraft(d.packages.find((p) => p.id === result.id) || null);
       setMessage("Saved successfully.");
@@ -96,6 +104,7 @@ export default function PriceGuideManager() {
       setMessage(e.message);
     } finally {
       setBusy(false);
+      stopAppLoading();
     }
   };
   const archive = async () => {
@@ -275,8 +284,8 @@ export default function PriceGuideManager() {
               <div className="flex flex-wrap gap-3">
                 <button
                   onClick={save}
-                  disabled={!draft.name.trim()}
-                  className="rounded-xl bg-fuchsia-800 px-5 py-3 text-white font-bold"
+                  disabled={busy || !draft.name.trim()}
+                  className="rounded-xl bg-fuchsia-800 hover:bg-fuchsia-950 px-5 py-3 text-white font-bold transition-colors duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-fuchsia-800"
                 >
                   Save Changes
                 </button>

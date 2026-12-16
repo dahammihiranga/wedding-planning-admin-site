@@ -5374,8 +5374,8 @@ Chathu Wedding Planners
                   },
                   { key: "vendors", label: "Vendors", icon: "🤝" },
                   { key: "payments", label: "Payments", icon: "💳" },
-                  { key: "packages", label: "Our Packages", icon: "📦" },
-                  { key: "priceGuide", label: "Price Guide", icon: "🌐" },
+                  { key: "packages", label: "Our Packages PDF", icon: "📦" },
+                  { key: "priceGuide", label: "Price Guide Site", icon: "🌐" },
                 ].map((nav) => (
                   <button
                     key={nav.key}
@@ -5482,7 +5482,7 @@ Chathu Wedding Planners
                 onClick={() => navigateToPage("packages")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${activePage === "packages" ? "bg-emerald-100 text-emerald-800" : "hover:bg-white/60 text-gray-700"}`}
               >
-                📦 Our Packages
+                📦 Our Packages PDF
               </button>
 
               <button
@@ -5493,7 +5493,7 @@ Chathu Wedding Planners
                     : "hover:bg-white/60 text-gray-700"
                 }`}
               >
-                🌐 Price Guide
+                🌐 Price Guide Site
               </button>
             </div>
           </div>
@@ -8638,7 +8638,12 @@ Chathu Wedding Planners
             )}
 
             {activePage === "packages" && <PackagesManager />}
-            {activePage === "priceGuide" && <PriceGuideManager />}
+            {activePage === "priceGuide" && (
+              <PriceGuideManager
+                startAppLoading={startAppLoading}
+                stopAppLoading={stopAppLoading}
+              />
+            )}
 
             {/* WEDDING AGENDA MANAGER */}
             {activePage === "weddingAgenda" && (
