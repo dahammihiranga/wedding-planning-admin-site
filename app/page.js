@@ -516,6 +516,12 @@ export default function Dashboard() {
     full_payment_date: "",
   });
 
+  // Vendor Contact Sheets
+  const [vendorContactWeddingId, setVendorContactWeddingId] = useState("");
+
+  const [vendorContactWeddingSearch, setVendorContactWeddingSearch] =
+    useState("");
+
   // Wedding Budget Planner
   const [budgetWeddingId, setBudgetWeddingId] = useState("");
 
@@ -1887,6 +1893,331 @@ export default function Dashboard() {
     }
   };
 
+  // Download empty Vendor Contact Sheet for the selected wedding
+  const downloadVendorContactExcel = async (wedding, day = 1) => {
+    if (!wedding) {
+      triggerNotification("Please select a wedding first.", "delete");
+      return;
+    }
+
+    try {
+      const ExcelJS = (await import("exceljs")).default;
+
+      const workbook = new ExcelJS.Workbook();
+
+      workbook.creator = "Chathu Wedding Planners";
+      workbook.created = new Date();
+
+      // Wedding details
+      const coupleName = String(wedding.couple_name || "Wedding").trim();
+
+      const weddingDate =
+        day === 2 ? wedding.wedding_date_2 : wedding.wedding_date;
+
+      const hotelName = String(
+        (day === 2 ? wedding.hotel_2 : wedding.hotel) || "Hotel not specified",
+      ).trim();
+
+      const formattedDate = weddingDate
+        ? moment(weddingDate).isValid()
+          ? moment(weddingDate).format("Do [of] MMMM YYYY")
+          : String(weddingDate)
+        : "Date not specified";
+
+      // Create worksheet
+      const sheet = workbook.addWorksheet("Vendor Contact List", {
+        views: [
+          {
+            state: "frozen",
+            ySplit: 2,
+            showGridLines: false,
+          },
+        ],
+        pageSetup: {
+          paperSize: 9,
+          orientation: "landscape",
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 1,
+          horizontalCentered: true,
+          margins: {
+            left: 0.25,
+            right: 0.25,
+            top: 0.3,
+            bottom: 0.3,
+            header: 0.1,
+            footer: 0.1,
+          },
+        },
+      });
+
+      // Excel column widths
+      sheet.columns = [
+        { width: 6 },
+        { width: 44 },
+        { width: 28 },
+        { width: 28 },
+        { width: 26 },
+        { width: 28 },
+      ];
+
+      // Colours based on the reference sheet
+      const blue = "FFA6D9F7";
+      const peach = "FFFCE4D6";
+      const gray = "FFF2F2F2";
+      const white = "FFFFFFFF";
+      const black = "FF000000";
+
+      const thinBorder = {
+        top: {
+          style: "thin",
+          color: { argb: black },
+        },
+        left: {
+          style: "thin",
+          color: { argb: black },
+        },
+        bottom: {
+          style: "thin",
+          color: { argb: black },
+        },
+        right: {
+          style: "thin",
+          color: { argb: black },
+        },
+      };
+
+      // Shared cell formatting
+      const styleCell = (
+        cell,
+        background = white,
+        bold = false,
+        horizontal = "left",
+        fontSize = 11,
+      ) => {
+        cell.font = {
+          name: "Calibri",
+          size: fontSize,
+          bold,
+          color: { argb: black },
+        };
+
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: background },
+        };
+
+        cell.alignment = {
+          vertical: "middle",
+          horizontal,
+          wrapText: true,
+        };
+
+        cell.border = thinBorder;
+      };
+
+      // Main heading
+      sheet.mergeCells("A1:F1");
+
+      const titleCell = sheet.getCell("A1");
+
+      titleCell.value =
+        `(${coupleName}) - ` +
+        `${formattedDate.toUpperCase()} - ` +
+        `${hotelName.toUpperCase()} - ` +
+        "VENDORS CONTACT LIST";
+
+      styleCell(titleCell, blue, true, "center", 14);
+
+      sheet.getRow(1).height = 38;
+
+      // Vendor table headings
+      const vendorHeaders = [
+        "#",
+        "Description",
+        "Company/Venue",
+        "Contact Person",
+        "Contact No.",
+        "Extra Contact No.",
+      ];
+
+      const vendorHeaderRow = sheet.getRow(2);
+
+      vendorHeaderRow.values = vendorHeaders;
+      vendorHeaderRow.height = 26;
+
+      for (let col = 1; col <= 6; col++) {
+        styleCell(vendorHeaderRow.getCell(col), peach, true, "center", 12);
+      }
+
+      // Fixed vendor categories
+      const vendorItems = [
+        "Registrar",
+        "Hotel - Coordinator",
+        "Photography",
+        "Cinematography",
+        "Salon - Bride",
+        "Salon - Groom",
+        "Jewellery",
+        "Decorations",
+        "Band - Music",
+        "If it’s a Poruwa function - Ashtaka",
+        "If it’s a Church function - Church",
+        "Cake structure",
+        "Wedding cake/Brownie or Plant",
+        "Wedding Car",
+        "Special Items: Dancing, singing, etc.",
+        "Wedding dress - Bride side",
+        "Wedding dress - Groom side",
+        "Wedding Shoes - Bride side",
+        "Wedding Shoes - Groom side",
+        "Going away dress - Bride",
+        "Going away dress - Groom",
+        "Bites - Dried",
+        "Liquor",
+        "Groom/Bridesmaid details",
+      ];
+
+      // Generate empty vendor rows
+      vendorItems.forEach((item, index) => {
+        const row = sheet.getRow(index + 3);
+
+        row.values = [index + 1, item, "", "", "", ""];
+
+        row.height = 23;
+
+        for (let col = 1; col <= 6; col++) {
+          const cell = row.getCell(col);
+
+          styleCell(
+            cell,
+            col === 1 ? peach : gray,
+            col === 2,
+            col === 1 ? "center" : "left",
+          );
+        }
+
+        // Preserve phone number formatting
+        row.getCell(5).numFmt = "@";
+        row.getCell(6).numFmt = "@";
+      });
+
+      // Empty separator row
+      const separatorRow = vendorItems.length + 3;
+
+      sheet.getRow(separatorRow).height = 22;
+
+      // Family contact section
+      const familyHeaderRowNumber = separatorRow + 1;
+
+      sheet.mergeCells(`B${familyHeaderRowNumber}:C${familyHeaderRowNumber}`);
+
+      const familyHeaderRow = sheet.getRow(familyHeaderRowNumber);
+
+      familyHeaderRow.getCell(1).value = "#";
+      familyHeaderRow.getCell(2).value = "FAMILY CONTACT";
+      familyHeaderRow.getCell(4).value = "NAME";
+      familyHeaderRow.getCell(5).value = "CONTACT NUMBER";
+
+      familyHeaderRow.height = 26;
+
+      [1, 2, 4, 5].forEach((col) => {
+        styleCell(
+          familyHeaderRow.getCell(col),
+          peach,
+          true,
+          col === 1 ? "center" : "left",
+        );
+      });
+
+      // Fixed family contact categories
+      const familyItems = [
+        "Groom's Father",
+        "Groom's Mother",
+        "Bride's Father",
+        "Bride's Mother",
+        "Any Cousin, Who can directly contact on wedding day",
+      ];
+
+      familyItems.forEach((item, index) => {
+        const rowNumber = familyHeaderRowNumber + index + 1;
+
+        sheet.mergeCells(`B${rowNumber}:C${rowNumber}`);
+
+        const row = sheet.getRow(rowNumber);
+
+        row.getCell(1).value = index + 1;
+        row.getCell(2).value = item;
+        row.getCell(4).value = "";
+        row.getCell(5).value = "";
+
+        row.height = index === familyItems.length - 1 ? 30 : 23;
+
+        styleCell(row.getCell(1), peach, false, "center");
+
+        styleCell(row.getCell(2), gray, true);
+        styleCell(row.getCell(4), white);
+        styleCell(row.getCell(5), white);
+
+        row.getCell(5).numFmt = "@";
+      });
+
+      // Set printable area
+      const lastRow = familyHeaderRowNumber + familyItems.length;
+
+      sheet.pageSetup.printArea = `A1:F${lastRow}`;
+
+      // Generate editable Excel file
+      const buffer = await workbook.xlsx.writeBuffer();
+
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+
+      // Generate safe filename
+      const safeName = coupleName
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+        .trim()
+        .replace(/\s+/g, "_");
+
+      const safeDate = weddingDate
+        ? moment(weddingDate).isValid()
+          ? moment(weddingDate).format("YYYY-MM-DD")
+          : "Wedding"
+        : "Wedding";
+
+      const daySuffix = day === 2 ? "_Day_2" : "";
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+
+      link.download =
+        `${safeName || "Wedding"}_${safeDate}` +
+        `${daySuffix}_Vendor_Contact_List.xlsx`;
+
+      document.body.appendChild(link);
+
+      link.click();
+      link.remove();
+
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
+
+      triggerNotification(
+        "Vendor contact sheet downloaded successfully!",
+        "success",
+      );
+    } catch (error) {
+      console.error("Vendor contact sheet export error:", error);
+
+      triggerNotification("Unable to download vendor contact sheet.", "delete");
+    }
+  };
+
   const addMasterChecklistItem = async () => {
     if (!masterChecklistWeddingId) {
       triggerNotification("Please select a wedding first.", "delete");
@@ -2744,7 +3075,8 @@ export default function Dashboard() {
         page === "payments" ||
         page === "masterControl" ||
         page === "budgetPlanner" ||
-        page === "weddingAgenda") &&
+        page === "weddingAgenda" ||
+        page === "vendorContactSheets") &&
       activeTab !== "allRecords"
     ) {
       setActiveTab("allRecords");
@@ -4322,6 +4654,32 @@ Chathu Wedding Planners
     (item) => Number(item.id) === Number(budgetWeddingId),
   );
 
+  // Vendor Contact Sheets - available weddings
+  const vendorContactWeddings = calendarRecords
+    .filter(
+      (item) => item.status === "Confirmed" || item.status === "Completed",
+    )
+    .sort((a, b) =>
+      String(a.wedding_date || "").localeCompare(String(b.wedding_date || "")),
+    );
+
+  // Search weddings by couple name, date or hotel
+  const filteredVendorContactWeddings = vendorContactWeddings.filter(
+    (wedding) =>
+      `${wedding.couple_name || ""} ${
+        wedding.wedding_date || ""
+      } ${wedding.hotel || ""} ${
+        wedding.wedding_date_2 || ""
+      } ${wedding.hotel_2 || ""}`
+        .toLowerCase()
+        .includes(vendorContactWeddingSearch.toLowerCase().trim()),
+  );
+
+  // Currently selected wedding
+  const selectedVendorContactWedding = vendorContactWeddings.find(
+    (item) => String(item.id) === String(vendorContactWeddingId),
+  );
+
   const budgetTotal = budgetItems.reduce(
     (sum, item) => sum + (Number(item.estimated_amount) || 0),
     0,
@@ -4754,15 +5112,17 @@ Chathu Wedding Planners
                       ? "Wedding Budget Planner"
                       : activePage === "weddingAgenda"
                         ? "Wedding Agenda"
-                        : activePage === "customers"
-                          ? "Customer Management"
-                          : activePage === "payments"
-                            ? "Payment Management"
-                            : activePage === "vendors"
-                              ? "Vendor Management"
-                              : activePage === "calendar"
-                                ? "Wedding Calendar"
-                                : "Wedding Management"}
+                        : activePage === "vendorContactSheets"
+                          ? "Vendor Contact Sheets"
+                          : activePage === "customers"
+                            ? "Customer Management"
+                            : activePage === "payments"
+                              ? "Payment Management"
+                              : activePage === "vendors"
+                                ? "Vendor Management"
+                                : activePage === "calendar"
+                                  ? "Wedding Calendar"
+                                  : "Wedding Management"}
               </p>
 
               <div className="shrink-0 text-right">
@@ -4928,6 +5288,11 @@ Chathu Wedding Planners
                     label: "Wedding Agenda",
                     icon: "📅",
                   },
+                  {
+                    key: "vendorContactSheets",
+                    label: "Vendor Contact Sheets",
+                    icon: "📇",
+                  },
                   { key: "vendors", label: "Vendors", icon: "🤝" },
                   { key: "payments", label: "Payments", icon: "💳" },
                   { key: "packages", label: "Our Packages", icon: "📦" },
@@ -5001,6 +5366,18 @@ Chathu Wedding Planners
                 }`}
               >
                 📅 Wedding Agenda
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateToPage("vendorContactSheets")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${
+                  activePage === "vendorContactSheets"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "hover:bg-white/60 text-gray-700"
+                }`}
+              >
+                📇 Vendor Contact Sheets
               </button>
 
               <button
@@ -8177,6 +8554,270 @@ Chathu Wedding Planners
                 weddings={masterControlWeddings}
                 notify={triggerNotification}
               />
+            )}
+
+            {/* VENDOR CONTACT SHEETS */}
+            {activePage === "vendorContactSheets" && (
+              <div className="p-4 md:p-6 space-y-6">
+                {/* PAGE HEADER */}
+                <div className="bg-white/80 backdrop-blur-xl rounded-3xl border border-white/60 shadow-lg p-5 md:p-7">
+                  <h2 className="text-xl md:text-2xl font-black text-fuchsia-950">
+                    📇 Vendor Contact Sheets
+                  </h2>
+
+                  <p className="text-xs md:text-sm text-gray-500 font-medium mt-2">
+                    Generate editable vendor and family contact sheets for each
+                    wedding.
+                  </p>
+                </div>
+
+                {/* WEDDING SELECTION */}
+                <div className="bg-white/90 rounded-3xl border border-white/60 shadow-lg p-5 md:p-6 space-y-4">
+                  <h3 className="text-sm font-black text-fuchsia-950">
+                    Select Wedding
+                  </h3>
+
+                  {/* SEARCH FIELD */}
+                  <input
+                    type="text"
+                    value={vendorContactWeddingSearch}
+                    onChange={(e) =>
+                      setVendorContactWeddingSearch(e.target.value)
+                    }
+                    placeholder="Search couple name, wedding date or hotel..."
+                    className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-fuchsia-300"
+                  />
+
+                  {/* WEDDING DROPDOWN */}
+                  <select
+                    value={vendorContactWeddingId}
+                    onChange={(e) => {
+                      setVendorContactWeddingId(e.target.value);
+                      setVendorContactWeddingSearch("");
+                    }}
+                    className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-300"
+                  >
+                    <option value="">-- Select a wedding --</option>
+
+                    {filteredVendorContactWeddings.map((wedding) => (
+                      <option key={wedding.id} value={String(wedding.id)}>
+                        {wedding.couple_name} —{" "}
+                        {wedding.wedding_date || "No date"} —{" "}
+                        {wedding.hotel || "No hotel"}
+                      </option>
+                    ))}
+
+                    {/* Keep the selected option visible while searching */}
+                    {selectedVendorContactWedding &&
+                      !filteredVendorContactWeddings.some(
+                        (item) =>
+                          String(item.id) === String(vendorContactWeddingId),
+                      ) && (
+                        <option value={String(selectedVendorContactWedding.id)}>
+                          {selectedVendorContactWedding.couple_name}
+                        </option>
+                      )}
+                  </select>
+
+                  <p className="text-[11px] text-gray-400 font-semibold">
+                    {filteredVendorContactWeddings.length} wedding(s) available
+                  </p>
+                </div>
+
+                {/* SELECTED WEDDING DETAILS */}
+                {selectedVendorContactWedding ? (
+                  <>
+                    {/* COUPLE SUMMARY */}
+                    <div className="bg-gradient-to-br from-fuchsia-950 to-fuchsia-700 rounded-3xl shadow-lg p-5 md:p-7 text-white">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-fuchsia-200">
+                        Selected Wedding
+                      </p>
+
+                      <h3 className="text-2xl md:text-3xl font-black mt-2">
+                        {selectedVendorContactWedding.couple_name}
+                      </h3>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5">
+                        {/* DAY 1 DETAILS */}
+                        <div className="bg-white/10 border border-white/20 rounded-2xl p-4">
+                          {selectedVendorContactWedding.wedding_date_2 && (
+                            <p className="text-[10px] font-black uppercase tracking-widest text-fuchsia-200 mb-3">
+                              Day 1
+                            </p>
+                          )}
+
+                          <p className="text-xs text-fuchsia-200 font-semibold">
+                            Wedding Date
+                          </p>
+
+                          <p className="text-sm font-bold mt-1">
+                            📅{" "}
+                            {selectedVendorContactWedding.wedding_date
+                              ? moment(
+                                  selectedVendorContactWedding.wedding_date,
+                                ).format("DD MMMM YYYY")
+                              : "Not specified"}
+                          </p>
+
+                          <p className="text-xs text-fuchsia-200 font-semibold mt-4">
+                            Hotel / Venue
+                          </p>
+
+                          <p className="text-sm font-bold mt-1">
+                            🏨{" "}
+                            {selectedVendorContactWedding.hotel ||
+                              "Not specified"}
+                          </p>
+                        </div>
+
+                        {/* DAY 2 DETAILS */}
+                        {selectedVendorContactWedding.wedding_date_2 && (
+                          <div className="bg-white/10 border border-white/20 rounded-2xl p-4">
+                            <p className="text-[10px] font-black uppercase tracking-widest text-fuchsia-200 mb-3">
+                              Day 2
+                            </p>
+
+                            <p className="text-xs text-fuchsia-200 font-semibold">
+                              Wedding Date
+                            </p>
+
+                            <p className="text-sm font-bold mt-1">
+                              📅{" "}
+                              {moment(
+                                selectedVendorContactWedding.wedding_date_2,
+                              ).format("DD MMMM YYYY")}
+                            </p>
+
+                            <p className="text-xs text-fuchsia-200 font-semibold mt-4">
+                              Hotel / Venue
+                            </p>
+
+                            <p className="text-sm font-bold mt-1">
+                              🏨{" "}
+                              {selectedVendorContactWedding.hotel_2 ||
+                                "Not specified"}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* EXCEL TEMPLATE DOWNLOAD */}
+                    <div className="bg-white/90 rounded-3xl border border-white/60 shadow-lg p-5 md:p-7 space-y-5">
+                      <div>
+                        <h3 className="text-lg font-black text-fuchsia-950">
+                          Vendor Contact Template
+                        </h3>
+
+                        <p className="text-xs text-gray-500 font-medium mt-1">
+                          Download the empty Excel sheet and send it to the
+                          couple to complete their contact details.
+                        </p>
+                      </div>
+
+                      {/* TEMPLATE SUMMARY */}
+                      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                        <div className="bg-fuchsia-50 rounded-2xl border border-fuchsia-100 p-4">
+                          <p className="text-[10px] font-bold uppercase text-fuchsia-700">
+                            Vendor Categories
+                          </p>
+                          <p className="text-2xl font-black text-fuchsia-950 mt-1">
+                            24
+                          </p>
+                        </div>
+
+                        <div className="bg-blue-50 rounded-2xl border border-blue-100 p-4">
+                          <p className="text-[10px] font-bold uppercase text-blue-700">
+                            Family Contacts
+                          </p>
+                          <p className="text-2xl font-black text-blue-950 mt-1">
+                            5
+                          </p>
+                        </div>
+
+                        <div className="bg-emerald-50 rounded-2xl border border-emerald-100 p-4 col-span-2 md:col-span-1">
+                          <p className="text-[10px] font-bold uppercase text-emerald-700">
+                            File Format
+                          </p>
+                          <p className="text-2xl font-black text-emerald-950 mt-1">
+                            .xlsx
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* FILE INFORMATION */}
+                      <div className="flex items-center gap-4 bg-gray-50 rounded-2xl border border-gray-100 p-4">
+                        <div className="w-12 h-12 shrink-0 rounded-xl bg-emerald-100 flex items-center justify-center text-2xl">
+                          📊
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-black text-gray-800">
+                            Vendor Contact List
+                          </p>
+
+                          <p className="text-xs text-gray-500 mt-1">
+                            Microsoft Excel · Fully editable
+                          </p>
+
+                          <p className="text-[10px] text-gray-400 mt-1">
+                            Couple name, wedding date and hotel automatically
+                            included.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* DOWNLOAD BUTTONS */}
+                      <div className="flex flex-col sm:flex-row flex-wrap gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadVendorContactExcel(
+                              selectedVendorContactWedding,
+                              1,
+                            )
+                          }
+                          className="w-full sm:w-auto px-6 py-3 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-700 active:scale-95 transition"
+                        >
+                          📥 Download Excel Template
+                          {selectedVendorContactWedding.wedding_date_2
+                            ? " - Day 1"
+                            : ""}
+                        </button>
+
+                        {selectedVendorContactWedding.wedding_date_2 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadVendorContactExcel(
+                                selectedVendorContactWedding,
+                                2,
+                              )
+                            }
+                            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 text-white text-xs font-black shadow-md hover:bg-blue-700 active:scale-95 transition"
+                          >
+                            📥 Download Excel Template - Day 2
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* EMPTY STATE */
+                  <div className="bg-white/80 rounded-3xl border border-dashed border-fuchsia-200 p-10 md:p-16 text-center">
+                    <div className="text-5xl mb-4">📇</div>
+
+                    <h3 className="text-lg font-black text-fuchsia-950">
+                      No Wedding Selected
+                    </h3>
+
+                    <p className="text-sm text-gray-500 mt-2">
+                      Select a wedding above to generate its vendor contact
+                      sheet.
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* WEDDING MASTER CONTROL SHEET */}
