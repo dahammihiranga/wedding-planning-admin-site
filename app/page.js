@@ -522,6 +522,11 @@ export default function Dashboard() {
   const [vendorContactWeddingSearch, setVendorContactWeddingSearch] =
     useState("");
 
+  const [
+    vendorContactWeddingDropdownOpen,
+    setVendorContactWeddingDropdownOpen,
+  ] = useState(false);
+
   // Wedding Budget Planner
   const [budgetWeddingId, setBudgetWeddingId] = useState("");
 
@@ -1929,7 +1934,7 @@ export default function Dashboard() {
         views: [
           {
             state: "frozen",
-            ySplit: 2,
+            ySplit: 5,
             showGridLines: false,
           },
         ],
@@ -1961,45 +1966,51 @@ export default function Dashboard() {
         { width: 28 },
       ];
 
-      // Colours based on the reference sheet
-      const blue = "FFA6D9F7";
-      const peach = "FFFCE4D6";
-      const gray = "FFF2F2F2";
+      // Professional wedding brand colour palette
+      const charcoal = "FF2F2927";
+      const gold = "FFB89A65";
+      const darkGold = "FF92764D";
+      const darkBrown = "FF443A34";
+      const ivory = "FFF8F3ED";
+      const champagne = "FFEEE4D5";
+      const alternateRow = "FFFAF7F3";
       const white = "FFFFFFFF";
-      const black = "FF000000";
+      const black = "FF2F2927";
+      const borderColor = "FFE4DDD4";
 
       const thinBorder = {
         top: {
           style: "thin",
-          color: { argb: black },
+          color: { argb: borderColor },
         },
         left: {
           style: "thin",
-          color: { argb: black },
+          color: { argb: borderColor },
         },
         bottom: {
           style: "thin",
-          color: { argb: black },
+          color: { argb: borderColor },
         },
         right: {
           style: "thin",
-          color: { argb: black },
+          color: { argb: borderColor },
         },
       };
 
-      // Shared cell formatting
+      // Shared professional cell formatting
       const styleCell = (
         cell,
         background = white,
         bold = false,
         horizontal = "left",
         fontSize = 11,
+        fontColor = black,
       ) => {
         cell.font = {
-          name: "Calibri",
+          name: "Aptos",
           size: fontSize,
           bold,
-          color: { argb: black },
+          color: { argb: fontColor },
         };
 
         cell.fill = {
@@ -2012,25 +2023,55 @@ export default function Dashboard() {
           vertical: "middle",
           horizontal,
           wrapText: true,
+          indent: horizontal === "left" ? 1 : 0,
         };
 
         cell.border = thinBorder;
       };
 
-      // Main heading
+      // Company branding
       sheet.mergeCells("A1:F1");
 
-      const titleCell = sheet.getCell("A1");
+      const companyTitle = sheet.getCell("A1");
 
-      titleCell.value =
-        `(${coupleName}) - ` +
-        `${formattedDate.toUpperCase()} - ` +
-        `${hotelName.toUpperCase()} - ` +
-        "VENDORS CONTACT LIST";
+      companyTitle.value = "CHATHU WEDDING PLANNERS";
 
-      styleCell(titleCell, blue, true, "center", 14);
+      styleCell(companyTitle, charcoal, true, "center", 22, white);
 
-      sheet.getRow(1).height = 38;
+      sheet.getRow(1).height = 40;
+
+      // Document title
+      sheet.mergeCells("A2:F2");
+
+      const documentTitle = sheet.getCell("A2");
+
+      documentTitle.value = "VENDOR CONTACT LIST";
+
+      styleCell(documentTitle, gold, true, "center", 14, charcoal);
+
+      sheet.getRow(2).height = 28;
+
+      // Couple name in uppercase
+      sheet.mergeCells("A3:F3");
+
+      const coupleTitle = sheet.getCell("A3");
+
+      coupleTitle.value = coupleName.toUpperCase();
+
+      styleCell(coupleTitle, ivory, true, "center", 19, charcoal);
+
+      sheet.getRow(3).height = 34;
+
+      // Wedding date and hotel
+      sheet.mergeCells("A4:F4");
+
+      const weddingDetails = sheet.getCell("A4");
+
+      weddingDetails.value = `${formattedDate}  |  ${hotelName}`;
+
+      styleCell(weddingDetails, ivory, true, "center", 12, darkBrown);
+
+      sheet.getRow(4).height = 30;
 
       // Vendor table headings
       const vendorHeaders = [
@@ -2042,13 +2083,20 @@ export default function Dashboard() {
         "Extra Contact No.",
       ];
 
-      const vendorHeaderRow = sheet.getRow(2);
+      const vendorHeaderRow = sheet.getRow(5);
 
       vendorHeaderRow.values = vendorHeaders;
-      vendorHeaderRow.height = 26;
+      vendorHeaderRow.height = 30;
 
       for (let col = 1; col <= 6; col++) {
-        styleCell(vendorHeaderRow.getCell(col), peach, true, "center", 12);
+        styleCell(
+          vendorHeaderRow.getCell(col),
+          darkBrown,
+          true,
+          "center",
+          11,
+          white,
+        );
       }
 
       // Fixed vendor categories
@@ -2079,34 +2127,41 @@ export default function Dashboard() {
         "Groom/Bridesmaid details",
       ];
 
-      // Generate empty vendor rows
+      // Generate professionally styled empty vendor rows
       vendorItems.forEach((item, index) => {
-        const row = sheet.getRow(index + 3);
+        const row = sheet.getRow(index + 6);
 
         row.values = [index + 1, item, "", "", "", ""];
 
-        row.height = 23;
+        row.height = 25;
+
+        const rowBackground = index % 2 === 0 ? white : alternateRow;
 
         for (let col = 1; col <= 6; col++) {
           const cell = row.getCell(col);
 
+          const background =
+            col === 1 ? champagne : col === 2 ? ivory : rowBackground;
+
           styleCell(
             cell,
-            col === 1 ? peach : gray,
+            background,
             col === 2,
             col === 1 ? "center" : "left",
+            11,
+            col === 1 ? darkGold : black,
           );
         }
 
-        // Preserve phone number formatting
+        // Preserve phone numbers including leading zeros
         row.getCell(5).numFmt = "@";
         row.getCell(6).numFmt = "@";
       });
 
       // Empty separator row
-      const separatorRow = vendorItems.length + 3;
+      const separatorRow = vendorItems.length + 6;
 
-      sheet.getRow(separatorRow).height = 22;
+      sheet.getRow(separatorRow).height = 16;
 
       // Family contact section
       const familyHeaderRowNumber = separatorRow + 1;
@@ -2120,14 +2175,16 @@ export default function Dashboard() {
       familyHeaderRow.getCell(4).value = "NAME";
       familyHeaderRow.getCell(5).value = "CONTACT NUMBER";
 
-      familyHeaderRow.height = 26;
+      familyHeaderRow.height = 30;
 
       [1, 2, 4, 5].forEach((col) => {
         styleCell(
           familyHeaderRow.getCell(col),
-          peach,
+          darkBrown,
           true,
           col === 1 ? "center" : "left",
+          11,
+          white,
         );
       });
 
@@ -2152,21 +2209,42 @@ export default function Dashboard() {
         row.getCell(4).value = "";
         row.getCell(5).value = "";
 
-        row.height = index === familyItems.length - 1 ? 30 : 23;
+        row.height = index === familyItems.length - 1 ? 34 : 25;
 
-        styleCell(row.getCell(1), peach, false, "center");
+        const rowBackground = index % 2 === 0 ? white : alternateRow;
 
-        styleCell(row.getCell(2), gray, true);
-        styleCell(row.getCell(4), white);
-        styleCell(row.getCell(5), white);
+        styleCell(row.getCell(1), champagne, false, "center", 11, darkGold);
 
+        styleCell(row.getCell(2), ivory, true);
+
+        styleCell(row.getCell(4), rowBackground);
+
+        styleCell(row.getCell(5), rowBackground);
+
+        // Preserve phone number formatting
         row.getCell(5).numFmt = "@";
       });
 
-      // Set printable area
+      // Add professional branded footer
       const lastRow = familyHeaderRowNumber + familyItems.length;
 
-      sheet.pageSetup.printArea = `A1:F${lastRow}`;
+      const footerRowNumber = lastRow + 2;
+
+      sheet.getRow(lastRow + 1).height = 12;
+
+      sheet.mergeCells(`A${footerRowNumber}:F${footerRowNumber}`);
+
+      const footerCell = sheet.getCell(`A${footerRowNumber}`);
+
+      footerCell.value =
+        "CHATHU WEDDING PLANNERS  |  chathuweddingplanners.com";
+
+      styleCell(footerCell, ivory, true, "center", 10, darkGold);
+
+      sheet.getRow(footerRowNumber).height = 28;
+
+      // Set printable area
+      sheet.pageSetup.printArea = `A1:F${footerRowNumber}`;
 
       // Generate editable Excel file
       const buffer = await workbook.xlsx.writeBuffer();
@@ -5348,7 +5426,7 @@ Chathu Wedding Planners
 
               <button
                 onClick={() => navigateToPage("budgetPlanner")}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition text-left whitespace-nowrap ${
                   activePage === "budgetPlanner"
                     ? "bg-emerald-100 text-emerald-800"
                     : "hover:bg-white/60 text-gray-700"
@@ -8572,56 +8650,83 @@ Chathu Wedding Planners
                 </div>
 
                 {/* WEDDING SELECTION */}
-                <div className="bg-white/90 rounded-3xl border border-white/60 shadow-lg p-5 md:p-6 space-y-4">
-                  <h3 className="text-sm font-black text-fuchsia-950">
+                <div className="bg-white/80 backdrop-blur-xl rounded-3xl border border-white/50 shadow-xl p-4 md:p-5 mb-5">
+                  <label className="block text-xs font-black uppercase tracking-wider text-gray-500 mb-2">
                     Select Wedding
-                  </h3>
+                  </label>
 
-                  {/* SEARCH FIELD */}
-                  <input
-                    type="text"
-                    value={vendorContactWeddingSearch}
-                    onChange={(e) =>
-                      setVendorContactWeddingSearch(e.target.value)
-                    }
-                    placeholder="Search couple name, wedding date or hotel..."
-                    className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm outline-none focus:ring-2 focus:ring-fuchsia-300"
-                  />
+                  <div className="relative">
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={
+                          vendorContactWeddingDropdownOpen
+                            ? vendorContactWeddingSearch
+                            : selectedVendorContactWedding
+                              ? `${selectedVendorContactWedding.couple_name} — ${selectedVendorContactWedding.wedding_date || "No wedding date"}`
+                              : ""
+                        }
+                        placeholder="Search wedding by couple name or date..."
+                        onFocus={() => {
+                          setVendorContactWeddingSearch("");
+                          setVendorContactWeddingDropdownOpen(true);
+                        }}
+                        onChange={(e) => {
+                          setVendorContactWeddingSearch(e.target.value);
+                          setVendorContactWeddingDropdownOpen(true);
+                        }}
+                        onBlur={() => {
+                          setTimeout(
+                            () => setVendorContactWeddingDropdownOpen(false),
+                            150,
+                          );
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            setVendorContactWeddingDropdownOpen(false);
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        className="w-full p-3.5 pr-12 rounded-2xl border border-fuchsia-100 bg-white text-sm font-bold text-gray-800 outline-none focus:ring-2 focus:ring-fuchsia-300"
+                      />
 
-                  {/* WEDDING DROPDOWN */}
-                  <select
-                    value={vendorContactWeddingId}
-                    onChange={(e) => {
-                      setVendorContactWeddingId(e.target.value);
-                      setVendorContactWeddingSearch("");
-                    }}
-                    className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 outline-none focus:ring-2 focus:ring-fuchsia-300"
-                  >
-                    <option value="">-- Select a wedding --</option>
+                      <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+                        🔍
+                      </span>
+                    </div>
 
-                    {filteredVendorContactWeddings.map((wedding) => (
-                      <option key={wedding.id} value={String(wedding.id)}>
-                        {wedding.couple_name} —{" "}
-                        {wedding.wedding_date || "No date"} —{" "}
-                        {wedding.hotel || "No hotel"}
-                      </option>
-                    ))}
-
-                    {/* Keep the selected option visible while searching */}
-                    {selectedVendorContactWedding &&
-                      !filteredVendorContactWeddings.some(
-                        (item) =>
-                          String(item.id) === String(vendorContactWeddingId),
-                      ) && (
-                        <option value={String(selectedVendorContactWedding.id)}>
-                          {selectedVendorContactWedding.couple_name}
-                        </option>
-                      )}
-                  </select>
-
-                  <p className="text-[11px] text-gray-400 font-semibold">
-                    {filteredVendorContactWeddings.length} wedding(s) available
-                  </p>
+                    {vendorContactWeddingDropdownOpen && (
+                      <div className="relative z-10 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-fuchsia-100 bg-white shadow-lg">
+                        {filteredVendorContactWeddings.length > 0 ? (
+                          filteredVendorContactWeddings.map((wedding) => (
+                            <button
+                              key={wedding.id}
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setVendorContactWeddingId(String(wedding.id));
+                                setVendorContactWeddingDropdownOpen(false);
+                                setVendorContactWeddingSearch("");
+                              }}
+                              className={`w-full text-left px-4 py-3 text-sm font-semibold border-b border-gray-50 transition hover:bg-fuchsia-50 ${
+                                String(vendorContactWeddingId) ===
+                                String(wedding.id)
+                                  ? "bg-fuchsia-100 text-fuchsia-950"
+                                  : "text-gray-700"
+                              }`}
+                            >
+                              {wedding.couple_name} —{" "}
+                              {wedding.wedding_date || "No wedding date"}
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-4 py-5 text-center text-sm text-gray-400">
+                            No matching weddings found
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* SELECTED WEDDING DETAILS */}
