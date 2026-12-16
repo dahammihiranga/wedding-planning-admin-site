@@ -8,6 +8,7 @@ import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import PackagesManager from "./PackagesManager";
 import WeddingAgendaManager from "./WeddingAgendaManager";
+import PriceGuideManager from "./PriceGuideManager";
 
 // Country list mapping with flags and labels
 const COUNTRIES = [
@@ -5374,6 +5375,7 @@ Chathu Wedding Planners
                   { key: "vendors", label: "Vendors", icon: "🤝" },
                   { key: "payments", label: "Payments", icon: "💳" },
                   { key: "packages", label: "Our Packages", icon: "📦" },
+                  { key: "priceGuide", label: "Price Guide", icon: "🌐" },
                 ].map((nav) => (
                   <button
                     key={nav.key}
@@ -5481,6 +5483,17 @@ Chathu Wedding Planners
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${activePage === "packages" ? "bg-emerald-100 text-emerald-800" : "hover:bg-white/60 text-gray-700"}`}
               >
                 📦 Our Packages
+              </button>
+
+              <button
+                onClick={() => navigateToPage("priceGuide")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${
+                  activePage === "priceGuide"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "hover:bg-white/60 text-gray-700"
+                }`}
+              >
+                🌐 Price Guide
               </button>
             </div>
           </div>
@@ -8625,6 +8638,7 @@ Chathu Wedding Planners
             )}
 
             {activePage === "packages" && <PackagesManager />}
+            {activePage === "priceGuide" && <PriceGuideManager />}
 
             {/* WEDDING AGENDA MANAGER */}
             {activePage === "weddingAgenda" && (
