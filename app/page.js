@@ -474,6 +474,11 @@ export default function Dashboard() {
     useState(false);
 
   const [masterChecklistItems, setMasterChecklistItems] = useState([]);
+  const [masterSummaryPopup, setMasterSummaryPopup] = useState({
+    show: false,
+    customerName: "",
+    message: "",
+  });
   const [masterChecklistStatusFilter, setMasterChecklistStatusFilter] =
     useState([]);
   const [masterChecklistDeadlineFilter, setMasterChecklistDeadlineFilter] =
@@ -1492,6 +1497,157 @@ export default function Dashboard() {
     } finally {
       setMasterChecklistSaving(false);
     }
+  };
+
+  const generateMasterChecklistSummary = () => {
+    if (
+      !selectedMasterWedding ||
+      masterChecklistLoading ||
+      masterChecklistSaving ||
+      masterChecklistItems.length === 0
+    ) {
+      return;
+    }
+
+    const formatDate = (value) => {
+      if (!value) return "Not specified";
+
+      const date = moment(String(value).slice(0, 10), "YYYY-MM-DD", true);
+
+      return date.isValid() ? date.format("DD MMMM YYYY") : String(value);
+    };
+
+    const confirmedItems = masterChecklistItems.filter(
+      (item) => item.status === "Confirmed",
+    );
+
+    const inProgressItems = masterChecklistItems.filter(
+      (item) => item.status === "In Progress",
+    );
+
+    const actionRequiredItems = masterChecklistItems.filter(
+      (item) => item.status === "Action Required",
+    );
+
+    const notStartedItems = masterChecklistItems.filter(
+      (item) => !item.status || item.status === "Not Started",
+    );
+
+    const otherItems = masterChecklistItems.filter(
+      (item) =>
+        item.status &&
+        ![
+          "Confirmed",
+          "In Progress",
+          "Action Required",
+          "Not Started",
+        ].includes(item.status),
+    );
+
+    const totalItems = masterChecklistItems.length;
+
+    const progress = Math.round((confirmedItems.length / totalItems) * 100);
+
+    const formatItems = (items, showDeadline = false) => {
+      if (items.length === 0) {
+        return "• None";
+      }
+
+      return items
+        .map((item) => {
+          let text = `• ${item.item_name || "Unnamed item"}`;
+
+          if (showDeadline && item.deadline) {
+            text += `\n   Deadline: ${formatDate(item.deadline)}`;
+          }
+
+          return text;
+        })
+        .join("\n");
+    };
+
+    const secondDayDetails = selectedMasterWedding.wedding_date_2
+      ? [
+          "",
+          `*Second Function Date:* ${formatDate(
+            selectedMasterWedding.wedding_date_2,
+          )}`,
+          `*Hotel:* ${selectedMasterWedding.hotel_2 || "Not specified"}`,
+        ]
+      : [];
+
+    const message = [
+      "*CHATHU WEDDING PLANNERS*",
+      "",
+      "*💍 Wedding Planning Progress Summary*",
+      "",
+      `*Couple:* ${selectedMasterWedding.couple_name || "-"}`,
+      `*Wedding Date:* ${formatDate(selectedMasterWedding.wedding_date)}`,
+      `*Hotel:* ${selectedMasterWedding.hotel || "Not specified"}`,
+
+      ...secondDayDetails,
+
+      "",
+      `*Updated On:* ${new Date().toLocaleDateString("en-GB", {
+        timeZone: "Asia/Colombo",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      })}`,
+      "",
+      "━━━━━━━━━━━━━━━",
+      "",
+      "*📊 Overall Progress*",
+      "",
+      `Total Items: ${totalItems}`,
+      `🟢 Confirmed: ${confirmedItems.length}`,
+      `🟡 In Progress: ${inProgressItems.length}`,
+      `🔴 Action Required: ${actionRequiredItems.length}`,
+      `⚪ Not Started: ${notStartedItems.length}`,
+
+      ...(otherItems.length ? [`Other Statuses: ${otherItems.length}`] : []),
+
+      "",
+      `*Planning Progress: ${progress}%*`,
+      "",
+      "━━━━━━━━━━━━━━━",
+      "",
+      `*✅ Confirmed / Completed (${confirmedItems.length})*`,
+      "",
+      formatItems(confirmedItems),
+      "",
+      `*🟡 In Progress (${inProgressItems.length})*`,
+      "",
+      formatItems(inProgressItems, true),
+      "",
+      `*🔴 Action Required (${actionRequiredItems.length})*`,
+      "",
+      formatItems(actionRequiredItems, true),
+      "",
+      `*⚪ Not Started (${notStartedItems.length})*`,
+      "",
+      formatItems(notStartedItems, true),
+
+      ...(otherItems.length
+        ? [
+            "",
+            `*Other Statuses (${otherItems.length})*`,
+            "",
+            ...otherItems.map((item) => `• ${item.item_name} — ${item.status}`),
+          ]
+        : []),
+
+      "",
+      "━━━━━━━━━━━━━━━",
+      "",
+      "Chathu Wedding Planners ❤️",
+    ].join("\n");
+
+    setMasterSummaryPopup({
+      show: true,
+      customerName: selectedMasterWedding.couple_name || "",
+      message,
+    });
   };
 
   const downloadMasterChecklistExcel = async () => {
@@ -3400,13 +3556,13 @@ export default function Dashboard() {
       const day2Hotel = item.hotel_2 || "the selected venue";
 
       bookingDetails =
-        `on ${day1Date} at ${day1Hotel} (Day 1) ` +
-        `and ${day2Date} at ${day2Hotel} (Day 2)`;
+        `on *${day1Date}* at *${day1Hotel}* (Day 1) ` +
+        `and *${day2Date}* at *${day2Hotel}* (Day 2)`;
     } else {
       const weddingDate = formatBookingMessageDate(item.wedding_date);
       const hotel = item.hotel || "the selected venue";
 
-      bookingDetails = `on ${weddingDate} at ${hotel}`;
+      bookingDetails = `on *${weddingDate}* at *${hotel}*`;
     }
 
     // Collect additional function dates, if available.
@@ -3427,7 +3583,7 @@ export default function Dashboard() {
       )
       .map(
         (service) =>
-          `${service}: ${formatBookingMessageDate(serviceDates[service])}`,
+          `*${service}*: *${formatBookingMessageDate(serviceDates[service])}*`,
       );
 
     const additionalDateText =
@@ -3437,7 +3593,7 @@ export default function Dashboard() {
 
     return `✨ Another Beautiful Love Story, Officially Booked! 💍🤍
 
-We’re so excited to announce that ${coupleName} have officially secured their ${serviceText} with us for ${bookingDetails}..!🥂✨${additionalDateText}
+We’re so excited to announce that *${coupleName}* have officially secured their *${serviceText}* with us ${bookingDetails}..!🥂✨${additionalDateText}
 
 From the first planning conversation to the final moment of their big day, our goal is to make every detail feel effortless, organized, and truly magical. 💐
 
@@ -9248,6 +9404,21 @@ Chathu Wedding Planners
                               : "💾 Save All"}
                           </button>
 
+                          {/* GENERATE SUMMARY */}
+                          <button
+                            type="button"
+                            onClick={generateMasterChecklistSummary}
+                            disabled={
+                              masterChecklistSaving ||
+                              masterChecklistLoading ||
+                              !selectedMasterWedding ||
+                              masterChecklistItems.length === 0
+                            }
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-black shadow-md hover:bg-blue-700 active:scale-95 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            📋 Generate Summary
+                          </button>
+
                           {/* DOWNLOAD EXCEL */}
                           <button
                             type="button"
@@ -13044,6 +13215,115 @@ Chathu Wedding Planners
           </div>
         </div>
       )}
+
+      {/* MASTER CONTROL SHEET SUMMARY POPUP */}
+      {isLoggedIn &&
+        activePage === "masterControl" &&
+        masterSummaryPopup.show && (
+          <div className="fixed inset-0 z-[999999] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-xl max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-fuchsia-100 flex flex-col overflow-hidden">
+              {/* HEADER */}
+              <div className="p-5 border-b border-fuchsia-100 bg-fuchsia-50">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-black text-fuchsia-800">
+                      📋 Wedding Planning Summary
+                    </h3>
+
+                    <p className="text-sm font-bold text-gray-600 mt-1">
+                      {masterSummaryPopup.customerName}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-label="Close summary"
+                    onClick={() =>
+                      setMasterSummaryPopup({
+                        show: false,
+                        customerName: "",
+                        message: "",
+                      })
+                    }
+                    className="w-9 h-9 rounded-full bg-white text-gray-500 hover:bg-rose-100 hover:text-rose-600 transition cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* MESSAGE PREVIEW */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-5">
+                <p className="text-xs font-semibold text-gray-500 mb-3">
+                  Review or edit the generated summary before sharing it with
+                  the couple via WhatsApp.
+                </p>
+
+                <textarea
+                  aria-label="Wedding planning summary message"
+                  value={masterSummaryPopup.message}
+                  onChange={(e) =>
+                    setMasterSummaryPopup((current) => ({
+                      ...current,
+                      message: e.target.value,
+                    }))
+                  }
+                  className="w-full min-h-[350px] p-4 rounded-2xl border border-fuchsia-100 bg-gray-50 text-sm text-gray-800 leading-relaxed outline-none focus:ring-2 focus:ring-fuchsia-200 resize-y"
+                />
+
+                <p className="text-[11px] text-gray-400 mt-2">
+                  WhatsApp-compatible formatting is included.
+                </p>
+              </div>
+
+              {/* ACTION BUTTONS */}
+              <div className="p-5 border-t border-gray-100 flex flex-col sm:flex-row gap-3">
+                {/* CLOSE BUTTON */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMasterSummaryPopup({
+                      show: false,
+                      customerName: "",
+                      message: "",
+                    })
+                  }
+                  className="flex-1 px-5 py-3 rounded-2xl bg-gray-100 text-gray-700 text-sm font-black hover:bg-gray-200 transition cursor-pointer"
+                >
+                  Close
+                </button>
+
+                {/* COPY MESSAGE BUTTON */}
+                <button
+                  type="button"
+                  disabled={!masterSummaryPopup.message.trim()}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        masterSummaryPopup.message,
+                      );
+
+                      triggerNotification(
+                        "Wedding summary copied successfully!",
+                        "success",
+                      );
+                    } catch (error) {
+                      console.error("Failed to copy wedding summary:", error);
+
+                      triggerNotification(
+                        "Unable to copy. Please select and copy the message manually.",
+                        "delete",
+                      );
+                    }
+                  }}
+                  className="flex-1 px-5 py-3 rounded-2xl bg-emerald-600 text-white text-sm font-black shadow-lg hover:bg-emerald-700 active:scale-95 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  📋 Copy Message
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* CUSTOMER BOOKING MESSAGE POPUP */}
       {bookingMessagePopup.show && (
