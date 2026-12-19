@@ -385,6 +385,8 @@ export default function Dashboard() {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [activePage, setActivePage] = useState("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  // Desktop sidebar visibility
+const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
   const [vendors, setVendors] = useState([]);
   const [isVendorModalOpen, setIsVendorModalOpen] = useState(false);
   const [vendorForm, setVendorForm] = useState({
@@ -665,9 +667,22 @@ export default function Dashboard() {
   const API_URL = "/api/inquiries";
 
   useEffect(() => {
-    setMounted(true);
+  setMounted(true);
 
-    let cancelled = false;
+  // Restore desktop sidebar preference
+  try {
+    const savedSidebarState = localStorage.getItem(
+      "chathu_desktop_sidebar_open",
+    );
+
+    if (savedSidebarState !== null) {
+      setIsDesktopSidebarOpen(savedSidebarState === "true");
+    }
+  } catch (error) {
+    console.error("Unable to restore sidebar preference:", error);
+  }
+
+  let cancelled = false;
 
     const checkSession = async () => {
       try {
@@ -5395,14 +5410,68 @@ Chathu Wedding Planners
           </div>
 
           <div className="hidden md:flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setIsMobileSidebarOpen(true)}
-                className="md:hidden w-10 h-10 rounded-2xl bg-white/50 border border-white/40 shadow-sm flex items-center justify-center text-fuchsia-950 font-black active:scale-95 transition"
-              >
-                ☰
-              </button>
+  <div className="flex items-center gap-3">
+
+    {/* DESKTOP SIDEBAR TOGGLE */}
+    <button
+      type="button"
+      aria-label={
+        isDesktopSidebarOpen
+          ? "Hide sidebar"
+          : "Show sidebar"
+      }
+      aria-expanded={isDesktopSidebarOpen}
+      aria-controls="desktop-sidebar"
+      title={
+        isDesktopSidebarOpen
+          ? "Hide sidebar"
+          : "Show sidebar"
+      }
+      onClick={() => {
+        const nextState = !isDesktopSidebarOpen;
+
+        setIsDesktopSidebarOpen(nextState);
+
+        try {
+          localStorage.setItem(
+            "chathu_desktop_sidebar_open",
+            String(nextState),
+          );
+        } catch (error) {
+          console.error("Unable to save sidebar preference:", error);
+        }
+      }}
+      className="w-11 h-11 shrink-0 rounded-2xl bg-white/60 hover:bg-fuchsia-100 hover:text-fuchsia-800 border border-white/50 shadow-sm flex items-center justify-center text-fuchsia-950 active:scale-95 transition-all duration-200 cursor-pointer"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect
+          x="3"
+          y="3"
+          width="18"
+          height="18"
+          rx="2"
+        />
+
+        <path d="M9 3v18" />
+
+        {isDesktopSidebarOpen ? (
+          <path d="m16 9-3 3 3 3" />
+        ) : (
+          <path d="m13 9 3 3-3 3" />
+        )}
+      </svg>
+    </button>
               <img
                 src="/official Logo.png"
                 alt="Chathu Wedding Planners"
@@ -5552,11 +5621,20 @@ Chathu Wedding Planners
           </div>
         )}
 
-        <div className="flex flex-1 min-h-0">
-          <div className="hidden md:flex w-72 h-[calc(100vh-88px)] sticky top-[88px] bg-white/70 backdrop-blur-2xl border-r border-white/40 flex-col p-5 shadow-xl overflow-y-auto">
-            <div className="mb-10"></div>
+        <div className="flex flex-1 min-h-0 min-w-0">
+  <div
+    id="desktop-sidebar"
+    aria-hidden={!isDesktopSidebarOpen}
+    inert={!isDesktopSidebarOpen}
+    className={`hidden md:flex shrink-0 h-[calc(100vh-88px)] sticky top-[88px] bg-white/70 backdrop-blur-2xl flex-col overflow-hidden transition-all duration-300 ease-in-out ${
+      isDesktopSidebarOpen
+        ? "w-72 p-5 border-r border-white/40 shadow-xl opacity-100 overflow-y-auto"
+        : "w-0 p-0 border-0 shadow-none opacity-0 pointer-events-none"
+    }`}
+  >
+    <div className="mb-10 shrink-0"></div>
 
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-[248px] shrink-0">
               <button
                 onClick={() => navigateToPage("dashboard")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-semibold transition ${activePage === "dashboard" ? "bg-emerald-100 text-emerald-800" : "hover:bg-white/60 text-gray-700"}`}
@@ -5654,7 +5732,7 @@ Chathu Wedding Planners
             </div>
           </div>
 
-          <div className="relative z-10 flex-1 overflow-x-hidden pb-10">
+          <div className="relative z-10 flex-1 min-w-0 overflow-x-hidden pb-10">
             {/* RESPONSIVE SUCCESS / ERROR TOAST */}
             {mounted &&
               toast.show &&
