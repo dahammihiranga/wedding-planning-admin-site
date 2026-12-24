@@ -1,5 +1,6 @@
 """Temporary Price Guide grants; does not modify package or login data."""
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -38,6 +39,30 @@ def require_website_key(x_price_guide_key: str = Header(default="")):
     ):
         raise HTTPException(401, "Unauthorized")
 
+def snapshot_packages(client):
+    result = client.execute(
+        """SELECT id,name,subtitle,description,price,offer_price,
+                  currency,features,show_price
+           FROM price_guide_packages
+           WHERE is_archived=0 AND is_published=1
+           ORDER BY display_order,id"""
+    )
+
+    packages = []
+
+    for i, row in enumerate(result.rows, 1):
+        item = dict(zip(result.columns, row))
+
+        item["features"] = json.loads(item["features"])
+        item["number"] = str(i).zfill(2)
+
+        if not item.pop("show_price"):
+            item["price"] = None
+            item["offer_price"] = None
+
+        packages.append(item)
+
+    return json.dumps(packages, ensure_ascii=False)
 
 def issue(payload: IssuePayload, response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -59,12 +84,30 @@ def issue(payload: IssuePayload, response: Response):
                WHERE COALESCE(expires_at, activate_by) <= unixepoch()
                   OR (kind='admin' AND activated_at IS NOT NULL)"""
         )
-        client.execute(
-            """INSERT INTO price_guide_access_links
-               (token_hash, kind, duration_seconds, activate_by)
-               VALUES (?, ?, ?, unixepoch() + ?)""",
-            [digest(token), payload.kind, duration, activation_window],
+        packages_json = (
+            snapshot_packages(client)
+            if payload.kind == "client"
+            else None
         )
+
+        client.execute(
+        """INSERT INTO price_guide_access_links
+       (
+           token_hash,
+           kind,
+           duration_seconds,
+           activate_by,
+           packages_json
+       )
+       VALUES (?, ?, ?, unixepoch() + ?, ?)""",
+    [
+        digest(token),
+        payload.kind,
+        duration,
+        activation_window,
+        packages_json
+    ],
+)
     finally:
         client.close()
 
@@ -87,7 +130,8 @@ def activate(payload: ActivatePayload, response: Response):
                SET activated_at = COALESCE(activated_at, unixepoch()),
                    expires_at = COALESCE(expires_at, unixepoch() + duration_seconds)
                WHERE token_hash = ?
-                 AND (
+                    AND (kind = 'admin' OR packages_json IS NOT NULL)
+                    AND (
                       (activated_at IS NULL AND activate_by > unixepoch())
                       OR
                       (kind = 'client' AND activated_at IS NOT NULL
@@ -99,7 +143,16 @@ def activate(payload: ActivatePayload, response: Response):
         if not result.rows:
             raise HTTPException(403, "Invalid or expired link")
         kind, expires_at = result.rows[0]
-        return {"kind": kind, "expires_at": int(expires_at)}
+
+        return {
+            "kind": kind,
+            "expires_at": int(expires_at),
+            "snapshot_id": (
+                digest(payload.token)
+                if kind == "client"
+                else None
+            ),
+        }
     finally:
         client.close()
 

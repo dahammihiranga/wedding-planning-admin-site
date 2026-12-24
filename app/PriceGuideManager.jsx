@@ -154,7 +154,7 @@ export default function PriceGuideManager({ startAppLoading, stopAppLoading }) {
         </button>
       </div>
 
-      <PriceGuideAccessManager />
+      <PriceGuideAccessManager disabled={busy || dirty} />
 
       {message && (
         <p role="status" className="rounded-xl bg-white p-3">

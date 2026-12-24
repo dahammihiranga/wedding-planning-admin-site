@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 import os
 import secrets
@@ -45,19 +46,71 @@ def rows(client, public=False):
     return out
 
 @app.get('/api/price-guide')
-def read(request: Request, response: Response, view: str = 'admin', x_price_guide_key: str = Header(default='')):
-    if view == 'public':
-        key=os.environ.get('PRICE_GUIDE_READ_KEY','')
-        if not key or not secrets.compare_digest(key.encode(), x_price_guide_key.encode()):
-            raise HTTPException(401,'Unauthorized')
+def read(
+    request: Request,
+    response: Response,
+    view: str = 'admin',
+    x_price_guide_key: str = Header(default=''),
+    x_price_guide_snapshot: str = Header(default=''),
+):
+    if view in ('public', 'snapshot'):
+        key = os.environ.get('PRICE_GUIDE_READ_KEY', '')
+
+        if not key or not secrets.compare_digest(
+            key.encode(),
+            x_price_guide_key.encode()
+        ):
+            raise HTTPException(401, 'Unauthorized')
+
     elif view == 'admin':
         require_auth(request)
+
     else:
-        raise HTTPException(400,'Invalid view')
-    response.headers['Cache-Control']='no-store'
-    client=db()
-    try: return {'packages':rows(client,view=='public')}
-    finally: client.close()
+        raise HTTPException(400, 'Invalid view')
+
+    response.headers['Cache-Control'] = 'no-store'
+
+    client = db()
+
+    try:
+        if view == 'snapshot':
+
+            if not re.fullmatch(
+                r'[a-f0-9]{64}',
+                x_price_guide_snapshot
+            ):
+                raise HTTPException(
+                    403,
+                    'Invalid or expired guide'
+                )
+
+            result = client.execute(
+                """SELECT packages_json
+                   FROM price_guide_access_links
+                   WHERE token_hash = ?
+                     AND kind = 'client'
+                     AND activated_at IS NOT NULL
+                     AND expires_at > unixepoch()
+                     AND packages_json IS NOT NULL""",
+                [x_price_guide_snapshot],
+            )
+
+            if not result.rows:
+                raise HTTPException(
+                    403,
+                    'Invalid or expired guide'
+                )
+
+            return {
+                'packages': json.loads(result.rows[0][0])
+            }
+
+        return {
+            'packages': rows(client, view == 'public')
+        }
+
+    finally:
+        client.close()
 
 @app.post('/api/price-guide', dependencies=[Depends(require_auth)])
 def create(p: Package):

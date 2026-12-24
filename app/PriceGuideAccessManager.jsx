@@ -31,7 +31,7 @@ async function issue(kind, duration) {
   return data.url;
 }
 
-export default function PriceGuideAccessManager() {
+export default function PriceGuideAccessManager({ disabled = false }) {
   const [duration, setDuration] = useState(60);
   const [link, setLink] = useState("");
   const [adminLink, setAdminLink] = useState("");
@@ -39,6 +39,8 @@ export default function PriceGuideAccessManager() {
   const [message, setMessage] = useState("");
 
   async function generate() {
+    if (disabled || busy !== null) return;
+
     setBusy("client");
     setLink("");
     setMessage("");
@@ -141,7 +143,7 @@ export default function PriceGuideAccessManager() {
           </select>
           <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || disabled}
             onClick={generate}
             className="rounded-xl bg-fuchsia-800 px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
           >
@@ -149,9 +151,21 @@ export default function PriceGuideAccessManager() {
           </button>
         </div>
         <p className="mt-2 text-xs text-gray-500">
+          Package prices and details are locked when the link is generated.
+          Future package changes will not affect this link.
+        </p>
+
+        <p className="mt-1 text-xs text-gray-500">
           The link must be activated within 24 hours. The selected duration
           starts when the client presses View Price Guide.
         </p>
+
+        {disabled && (
+          <p className="mt-2 text-xs font-semibold text-amber-700">
+            Complete or save your package changes before generating a client
+            link.
+          </p>
+        )}
       </div>
       {link && (
         <div className="space-y-2 rounded-xl bg-gray-50 p-3">
